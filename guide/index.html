@@ -1,0 +1,1066 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LAB 17 Copilot</title>
+<style>
+/* Layout: landscape control-room console — chapter rail on the left, one 16:9 board at a time, sized by container units so every board scales as a whole. */
+:root{
+  --bg:#eef1f3; --board:#fbfcfc; --ink:#14202a; --ink2:#4b5966; --ink3:#7d8a95; --line:#d6dde2; --tint:#e7edf0; --tint2:#dfe7eb;
+  --s1:#0d7a5f; --s1t:#d7efe7; --s2:#4552b5; --s2t:#e0e3f7; --s3:#b0650b; --s3t:#f6e8d6;
+  --accent:#0d6b78; --bad:#b4363b; --badt:#f6dfe0; --ok:#1d7d4f; --warn:#a36a00;
+  --code:#e9eef1; --shadow:0 1px 2px rgba(20,32,42,.06),0 8px 28px rgba(20,32,42,.08);
+  --f-display:"Avenir Next","Segoe UI Variable Display","Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --f-body:"Segoe UI Variable Text","Segoe UI",-apple-system,"Helvetica Neue",Roboto,Arial,sans-serif;
+  --f-mono:ui-monospace,"SF Mono","Cascadia Code",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0c1216; --board:#131c22; --ink:#e4ebef; --ink2:#a3b2bc; --ink3:#73838e; --line:#26343d; --tint:#1a262d; --tint2:#203039;
+  --s1:#46c79c; --s1t:#123129; --s2:#93a0f2; --s2t:#1d2346; --s3:#eaa857; --s3t:#36270f;
+  --accent:#55c1cd; --bad:#f07f84; --badt:#3a1d20; --ok:#5fd39a; --warn:#e8b54c; --code:#1a252c;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.35); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c1216; --board:#131c22; --ink:#e4ebef; --ink2:#a3b2bc; --ink3:#73838e; --line:#26343d; --tint:#1a262d; --tint2:#203039;
+  --s1:#46c79c; --s1t:#123129; --s2:#93a0f2; --s2t:#1d2346; --s3:#eaa857; --s3t:#36270f;
+  --accent:#55c1cd; --bad:#f07f84; --badt:#3a1d20; --ok:#5fd39a; --warn:#e8b54c; --code:#1a252c;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.35); color-scheme:dark}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+.app{height:100vh;height:100dvh}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--f-body);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+code,kbd,.mono{font-family:var(--f-mono)}
+
+/* ---------- shell ---------- */
+.app{display:grid;grid-template-columns:auto 1fr;height:100%;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.rail{width:248px;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+.brand{padding:18px 18px 12px}
+.brand b{display:block;font:700 13px/1 var(--f-mono);letter-spacing:.12em;color:var(--accent);text-transform:uppercase}
+.brand span{display:block;font:700 22px/1.15 var(--f-display);margin-top:6px}
+.lvl{margin:4px 18px 12px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--board)}
+.lvl p{margin:0 0 6px;font:600 11px/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+.lvl .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.lvl button{border:1px solid var(--line);background:transparent;border-radius:7px;padding:6px 0;cursor:pointer;font-size:13px}
+.lvl button[aria-pressed="true"]{background:var(--ink);color:var(--board);border-color:var(--ink)}
+.lvl small{display:block;margin-top:6px;font-size:12px;color:var(--ink2);min-height:2.6em}
+nav.toc{overflow:auto;padding:4px 10px 12px;flex:1}
+.toc h4{margin:12px 8px 4px;font:600 11px/1 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);display:flex;gap:6px;align-items:center}
+.toc h4 i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.toc a{display:flex;gap:8px;align-items:baseline;padding:5px 8px;border-radius:7px;color:var(--ink2);text-decoration:none;font-size:13.5px}
+.toc a:hover{background:var(--tint)}
+.toc a.on{background:var(--tint2);color:var(--ink);font-weight:600}
+.toc a em{font:11px var(--f-mono);font-style:normal;color:var(--ink3);min-width:1.6em}
+.railfoot{padding:10px 18px 16px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px;align-items:flex-start;font-size:12px;color:var(--ink3)}
+.railfoot button{border:1px solid var(--line);background:var(--board);border-radius:7px;padding:4px 9px;cursor:pointer}
+
+.view{display:flex;flex-direction:column;min-width:0;min-height:0}
+.topbar{display:flex;align-items:center;gap:14px;padding:10px 22px;padding-top:max(10px,env(safe-area-inset-top,0px))}
+.crumb{font:600 12px/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prog{flex:1;height:4px;background:var(--line);border-radius:4px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--accent);width:0;transition:width .25s}
+.pager{display:flex;gap:6px;align-items:center}
+.pager button{border:1px solid var(--line);background:var(--board);border-radius:8px;width:34px;height:30px;cursor:pointer;font-size:15px}
+.pager span{font:12px var(--f-mono);color:var(--ink2);min-width:4.5em;text-align:center}
+.stagewrap{flex:1;display:grid;place-items:center;min-height:0;padding:4px 22px 18px}
+.stage{width:min(100%, calc((100vh - 86px) * 16 / 9));aspect-ratio:16/9;container-type:inline-size;position:relative}
+
+/* ---------- board (16:9) ---------- */
+.slide{position:absolute;inset:0;background:var(--board);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);
+  padding:3cqw 3.4cqw 2.4cqw;font-size:1.52cqw;line-height:1.45;display:none;flex-direction:column;overflow:hidden}
+.slide.on{display:flex}
+.slide[data-sec="s1"]{--c:var(--s1);--ct:var(--s1t)} .slide[data-sec="s2"]{--c:var(--s2);--ct:var(--s2t)} .slide[data-sec="s3"]{--c:var(--s3);--ct:var(--s3t)}
+.slide[data-sec="all"]{--c:var(--accent);--ct:var(--tint)}
+.slide::before{content:"";position:absolute;left:0;top:0;bottom:0;width:.42cqw;background:var(--c);border-radius:16px 0 0 16px}
+.kick{font:700 .74em/1 var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--c);display:flex;gap:1em;align-items:center}
+.kick .chip{color:var(--ink3);letter-spacing:.06em}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance}
+h2{font-size:2.15em;line-height:1.08;font-weight:700;margin-top:.35em;letter-spacing:-.01em}
+h3{font-size:1.08em;font-weight:700}
+.sub{color:var(--ink2);font-size:1.05em;max-width:62em;margin:.5em 0 0}
+.body{flex:1;min-height:0;margin-top:1.2em;display:grid;gap:1.5em;align-content:center;align-items:center}
+.c2{grid-template-columns:1fr 1fr} .c32{grid-template-columns:1.35fr 1fr} .c23{grid-template-columns:1fr 1.35fr} .c3{grid-template-columns:repeat(3,1fr)}
+.body>*{min-width:0;min-height:0}
+p{margin:0}
+.stack>*+*{margin-top:.75em}
+.note{font-size:.86em;color:var(--ink3)}
+.toy{display:inline-block;font:600 .7em/1 var(--f-mono);letter-spacing:.06em;text-transform:uppercase;padding:.35em .55em;border-radius:.35em;background:var(--tint2);color:var(--ink2)}
+.card{background:var(--board);border:1px solid var(--line);border-radius:.8em;padding:1em 1.1em}
+.card.fill{background:var(--ct);border-color:transparent}
+.tag{display:inline-block;font:600 .72em/1 var(--f-mono);padding:.35em .55em;border-radius:.35em;background:var(--ct);color:var(--c)}
+pre.code{margin:0;background:var(--code);border-radius:.6em;padding:.8em 1em;font:.82em/1.55 var(--f-mono);overflow:auto;white-space:pre}
+.code .hl{background:rgba(255,196,0,.28);display:inline-block;width:100%}
+.code .dim{opacity:.4}
+.code .er{background:var(--badt);display:inline-block;width:100%}
+table.t{border-collapse:collapse;width:100%;font-size:.9em}
+.t th,.t td{text-align:left;padding:.45em .6em;border-bottom:1px solid var(--line);vertical-align:top}
+.t th{font:600 .78em/1.2 var(--f-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--ink3)}
+.t td.n{text-align:right;font-variant-numeric:tabular-nums}
+.btns{display:flex;flex-wrap:wrap;gap:.45em}
+.btn{border:1px solid var(--line);background:var(--board);border-radius:.55em;padding:.42em .8em;cursor:pointer;font-size:.9em}
+.btn:hover{border-color:var(--c)}
+.btn[aria-pressed="true"]{background:var(--c);color:var(--board);border-color:var(--c)}
+.btn.primary{background:var(--c);border-color:var(--c);color:var(--board)}
+label.ctl{display:flex;flex-direction:column;gap:.25em;font:.8em/1.2 var(--f-mono);color:var(--ink2)}
+label.ctl output{color:var(--ink);font-weight:700}
+input[type=range]{accent-color:var(--c);width:100%}
+input.num{width:5.2em;padding:.3em .4em;border-radius:.4em;border:1px solid var(--line);background:var(--board);font:.95em var(--f-mono)}
+.grid-ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:.7em 1em}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:.6em}
+.kpi{background:var(--tint);border-radius:.6em;padding:.55em .75em}
+.kpi small{display:block;font:.7em/1.2 var(--f-mono);color:var(--ink3);text-transform:uppercase;letter-spacing:.05em}
+.kpi b{font:700 1.45em/1.15 var(--f-display);font-variant-numeric:tabular-nums}
+.kpi.good b{color:var(--ok)} .kpi.badk b{color:var(--bad)}
+svg text{font-family:var(--f-mono)}
+details.hint{border:1px dashed var(--line);border-radius:.6em;padding:.5em .8em;font-size:.92em}
+details.hint+details.hint{margin-top:.5em}
+details.hint summary{cursor:pointer;font-weight:600;color:var(--c);list-style:none}
+details.hint summary::before{content:"＋ ";font-family:var(--f-mono)}
+details.hint[open] summary::before{content:"－ "}
+details.hint ul{margin:.4em 0 0;padding-left:1.2em}
+.lv2,.lv3{display:none!important}
+body[data-level="2"] .lv2,body[data-level="3"] .lv2,body[data-level="3"] .lv3{display:revert!important}
+body[data-level="2"] details.lv2,body[data-level="3"] details.lv2,body[data-level="3"] details.lv3{display:block!important}
+ul.tight{margin:.2em 0 0;padding-left:1.15em} ul.tight li+li{margin-top:.25em}
+.quiz button{display:block;width:100%;text-align:left;margin-top:.4em}
+.quiz .why{margin-top:.5em;font-size:.9em;padding:.55em .75em;border-radius:.5em;background:var(--tint)}
+.right{color:var(--ok);font-weight:700} .wrong{color:var(--bad);font-weight:700}
+
+/* cover */
+.cover h1{font-size:3.2em;line-height:1.02;letter-spacing:-.02em;margin-top:.3em}
+.cover .sub{font-size:1.08em}
+.flow3{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:.8em;align-items:stretch;margin-top:.9em}
+.flow3 .bx{border-radius:.9em;padding:1.1em 1.2em;border:1px solid var(--line);background:var(--board);position:relative;cursor:pointer;transition:transform .15s,border-color .15s}
+.flow3 .bx:hover{transform:translateY(-2px)}
+.flow3 .bx b{font:700 .72em/1 var(--f-mono);letter-spacing:.1em;text-transform:uppercase}
+.flow3 .bx h3{font-size:1.45em;margin:.35em 0 .3em}
+.flow3 .bx p{color:var(--ink2);font-size:.92em}
+.flow3 .bx .where{margin-top:.7em;font:.72em/1.35 var(--f-mono);color:var(--ink3)}
+.flow3 .arr{align-self:center;text-align:center;font:.72em/1.35 var(--f-mono);color:var(--ink3);width:8.5em;position:relative}
+.flow3 .arr svg{width:100%;height:1.4em;display:block}
+.dash{stroke-dasharray:5 6;animation:flow 1.2s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-22}}
+@media (prefers-reduced-motion:reduce){.dash{animation:none}*{transition:none!important}}
+
+/* timeline */
+.tl{display:flex;border-radius:.7em;overflow:hidden;border:1px solid var(--line);margin-top:.4em}
+.tl button{border:0;padding:.8em .6em;text-align:left;cursor:pointer;color:#fff;font:.78em/1.25 var(--f-mono);min-width:0}
+.tl button small{display:block;opacity:.85;margin-top:.2em}
+.tl button[aria-pressed="true"]{box-shadow:inset 0 -.3em 0 rgba(255,255,255,.85)}
+
+/* stack tower */
+.tower{display:flex;flex-direction:column;gap:.35em}
+.tower button{border:1px solid var(--line);border-radius:.55em;padding:.6em .9em;display:flex;justify-content:space-between;align-items:center;cursor:pointer;background:var(--board);text-align:left}
+.tower button[aria-pressed="true"]{border-color:var(--c);background:var(--ct)}
+.tower button span{font-weight:600}
+.tower button code{font-size:.78em;color:var(--ink3)}
+.tower .host{border-left:.35em solid var(--ink3)} .tower .img{border-left:.35em solid var(--c)}
+
+/* flip cards */
+.flips{display:grid;grid-template-columns:repeat(2,1fr);gap:.7em;align-content:start}
+.flip{perspective:800px;cursor:pointer;min-height:7.4em}
+.flip .in{position:relative;width:100%;height:100%;min-height:7.4em;transition:transform .45s;transform-style:preserve-3d}
+.flip.on .in{transform:rotateY(180deg)}
+.flip .f,.flip .b{position:absolute;inset:0;backface-visibility:hidden;border-radius:.7em;padding:.8em 1em;border:1px solid var(--line);background:var(--board)}
+.flip .b{transform:rotateY(180deg);background:var(--ct);border-color:transparent;font-size:.9em}
+.flip .f h3{font-size:1em} .flip .f p{color:var(--ink2);font-size:.88em;margin-top:.35em}
+.flip .f::after{content:"lật ↻";position:absolute;right:.8em;bottom:.6em;font:.7em var(--f-mono);color:var(--ink3)}
+
+/* predict grid */
+.pgrid{display:grid;grid-template-columns:8.5em repeat(3,1fr);gap:.5em;align-items:center;font-size:1.05em}
+.pgrid .h{font:600 .75em/1.2 var(--f-mono);color:var(--ink3);text-transform:uppercase}
+.pgrid .cell{background:var(--tint);border-radius:.55em;padding:.55em .7em;display:flex;justify-content:space-between;gap:.4em;align-items:center}
+.pgrid .cell input{width:4.2em;font-size:1em;border:1px solid var(--line);border-radius:.35em;padding:.2em .3em;background:var(--board);font:.9em var(--f-mono)}
+.pgrid .cell .rv{font:700 .95em var(--f-mono);opacity:0;transition:opacity .3s}
+.pgrid.reveal .cell .rv{opacity:1}
+
+/* checklist */
+.check li{list-style:none;display:flex;gap:.6em;align-items:flex-start;padding:.3em 0;border-bottom:1px solid var(--line)}
+.check{padding:0;margin:0}
+.check input{margin-top:.25em;accent-color:var(--c);width:1.05em;height:1.05em}
+.check code{font-size:.85em}
+
+
+.take{display:grid;grid-template-columns:repeat(3,1fr);gap:.8em;margin-top:auto;padding-top:.9em;border-top:1px solid var(--line)}
+.take div{display:flex;flex-direction:column;gap:.2em}
+.take b{font:700 .72em/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+.take span{font-size:.88em}
+.tree{font:.86em/1.25 var(--f-mono);display:grid;grid-template-columns:1fr 1fr;gap:.15em 1.2em;align-content:start}
+.tree button{display:flex;gap:.5em;align-items:center;text-align:left;border:0;background:transparent;border-radius:.4em;padding:.32em .5em;cursor:pointer}
+.tree button:hover{background:var(--tint)}
+.tree button[aria-pressed="true"]{background:var(--tint2)}
+.tree .dir{font-weight:700;color:var(--ink2);padding:.5em .5em .15em;grid-column:span 1}
+.tg{font:600 .7em/1 var(--f-mono);padding:.35em .55em;border-radius:.35em;white-space:nowrap}
+.tg.edit{background:var(--s1t);color:var(--s1)} .tg.frozen{background:var(--badt);color:var(--bad)} .tg.out{background:var(--s2t);color:var(--s2)} .tg.doc{background:var(--s3t);color:var(--s3)}
+.legend{gap:.5em}
+@media (max-width:860px){.take,.tree{grid-template-columns:1fr}}
+
+.cmds{list-style:none;padding:0}.cmds li{display:flex;flex-direction:column;gap:.1em;padding:.3em 0;border-bottom:1px solid var(--line)}.cmds code{font-size:.85em}.cmds span{font-size:.82em;color:var(--ink3)}
+
+/* big screens: chrome (rail, top bar) grows with the board instead of staying at laptop size */
+@media (min-width:1800px) and (min-height:900px){ .rail,.topbar{zoom:1.25} }
+@media (min-width:2300px) and (min-height:1200px){ .rail,.topbar{zoom:1.6} }
+@media (min-width:3200px) and (min-height:1700px){ .rail,.topbar{zoom:2.2} }
+
+/* drawer + menu button (hidden on wide screens) */
+.menu{display:none;border:1px solid var(--line);background:var(--board);border-radius:8px;width:34px;height:30px;cursor:pointer;font-size:15px;flex:none}
+.scrim{position:fixed;inset:0;background:rgba(8,14,18,.38);z-index:20}
+
+/* medium: 861–1180px → rail becomes a slide-over drawer, the board gets the full width */
+@media (max-width:1180px) and (min-width:861px){
+  .app{grid-template-columns:1fr}
+  .rail{position:fixed;z-index:30;left:0;top:0;bottom:0;width:272px;transform:translateX(-102%);transition:transform .2s;box-shadow:var(--shadow);background:var(--bg)}
+  .app.open .rail{transform:none}
+  .menu{display:block}
+  .stage{width:min(100%, calc((100vh - 76px) * 16 / 9))}
+}
+
+/* narrow or portrait: boards stack and grow with their content */
+@media (max-width:860px){
+  .app{grid-template-columns:1fr;grid-template-rows:auto auto 1fr;height:auto;min-height:100vh}
+  .rail{width:auto;border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 16px}
+  nav.toc,.lvl small,.lvl p,.brand b{display:none}
+  .brand{padding:0;flex:1 1 100%}
+  .brand span{font-size:18px;margin:0}
+  .lvl{margin:0;padding:0;border:0;background:transparent;flex:1}
+  .lvl .seg{max-width:320px}
+  .lvl button{padding:5px 0}
+  .railfoot{flex-direction:row;align-items:center;padding:0;border-top:0}
+  .railfoot span{display:none}
+  .view{display:block}
+  .topbar{padding:8px 16px;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);z-index:5}
+  .stagewrap{display:block;padding:0 16px 24px}
+  .stage{width:100%;aspect-ratio:auto;container-type:normal}
+  .slide{scroll-margin-top:64px;position:relative;inset:auto;font-size:15px;padding:22px 16px 22px 20px;overflow:visible;height:auto}
+  .body{flex:none;align-content:start}
+  .c2,.c32,.c23,.c3,.flow3,.flips,.take,.tree{grid-template-columns:1fr}
+  .kpis{grid-template-columns:1fr 1fr}
+  .flow3 .arr{width:auto}
+  .flow3 .arr svg{display:none}
+  .cover h1{font-size:2.1em}
+  h2{font-size:1.5em}
+  .tl{flex-wrap:wrap}
+  .tl button{flex:1 1 30%!important}
+  .pgrid{grid-template-columns:4.6em repeat(3,minmax(0,1fr));gap:.35em;font-size:.92em}
+  .pgrid .cell{flex-direction:column;align-items:stretch;padding:.4em}
+  .pgrid .cell input{width:100%}
+  .pgrid .note{display:none}
+  .flip,.flip .in{min-height:8.5em}
+  pre.code{font-size:.78em}
+  .t{display:block;overflow-x:auto}
+}
+@media (max-width:420px){ .kpis{grid-template-columns:1fr 1fr} .kpi b{font-size:1.2em} }
+</style>
+</head>
+<body data-level="1">
+<div class="app">
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="rail">
+    <div class="brand"><b>LAB 17 · Copilot</b><span>Từ một GPU đến một cụm</span></div>
+    <div class="lvl" role="group" aria-label="Mức của bạn">
+      <p>Mức của bạn</p>
+      <div class="seg">
+        <button type="button" data-lv="1" aria-pressed="true">Mức 1</button>
+        <button type="button" data-lv="2" aria-pressed="false">Mức 2</button>
+        <button type="button" data-lv="3" aria-pressed="false">Mức 3</button>
+      </div>
+      <small id="lvl-note">Gợi ý vừa đủ để hoàn thành. Đổi mức bất cứ lúc nào.</small>
+    </div>
+    <nav class="toc" id="toc" aria-label="Mục lục"></nav>
+    <div class="railfoot"><button type="button" id="theme">☾ tối</button><span>← → lật trang · <kbd>H</kbd> mở hoặc đóng gợi ý</span></div>
+  </aside>
+
+  <section class="view">
+    <div class="topbar">
+      <button type="button" class="menu" id="menu" aria-label="Mở mục lục" aria-expanded="false">☰</button>
+      <div class="crumb" id="crumb">LAB 17</div>
+      <div class="prog"><i id="prog"></i></div>
+      <div class="pager"><button type="button" id="prev" aria-label="Trang trước">‹</button><span id="pos">1 / 1</span><button type="button" id="next" aria-label="Trang sau">›</button></div>
+    </div>
+    <div class="stagewrap"><div class="stage" id="stage">
+
+<!-- ===================== 0 · COVER ===================== -->
+<section class="slide cover" data-sec="all" data-title="Bắt đầu" data-group="Tổng quan" id="start">
+  <div class="kick">AI20K · GĐ2 Track 2 · N17 <span class="chip">11:00 – 13:00</span></div>
+  <h1>Từ một GPU<br>đến một cụm</h1>
+  <p class="sub">Bạn đo một model trên <b>GPU thật</b>, dựng một <b>cụm worker</b> trên laptop và cho nó tự scale, rồi <b>thiết kế cách scale một ứng dụng AI do bạn chọn</b>. Số đo của phần trước là đầu vào của phần sau.</p>
+  <div class="flow3">
+    <div class="bx" data-go="s1-stack" style="border-top:.3em solid var(--s1)"><b style="color:var(--s1)">① · 40′</b><h3>Một GPU</h3><p>Baseline cố tình chậm. Profile, gọi tên nút thắt, sửa từng thứ một.</p><div class="where">Colab · Kaggle · GPU local<br>bắt buộc có GPU</div></div>
+    <div class="arr"><svg viewBox="0 0 100 14" preserveAspectRatio="none"><line class="dash" x1="0" y1="7" x2="92" y2="7" stroke="var(--ink3)" stroke-width="2"/><path d="M92 2 L100 7 L92 12" fill="var(--ink3)"/></svg>s1.json<br>X img/s · T_cold</div>
+    <div class="bx" data-go="s2-map" style="border-top:.3em solid var(--s2)"><b style="color:var(--s2)">② · 40′</b><h3>Một cụm trên laptop</h3><p>1 process → threads → processes → async → workers → autoscaler.</p><div class="where">macOS · Linux · Windows<br>chỉ cần CPU</div></div>
+    <div class="arr"><svg viewBox="0 0 100 14" preserveAspectRatio="none"><line class="dash" x1="0" y1="7" x2="92" y2="7" stroke="var(--ink3)" stroke-width="2"/><path d="M92 2 L100 7 L92 12" fill="var(--ink3)"/></svg>s2.json<br>scaling · policy</div>
+    <div class="bx" data-go="s3-brief" style="border-top:.3em solid var(--s3)"><b style="color:var(--s3)">③ · 20′</b><h3>Scale ứng dụng của bạn</h3><p>Chủ đề tự do. Tám câu hỏi, có số thật, định dạng tùy bạn.</p><div class="where">bất kỳ đâu<br>giấy, bút, hai file JSON</div></div>
+  </div>
+  <div class="take">
+    <div><b>Mang về từ ①</b><span>Đọc được stack GPU của máy mình. Biết tìm nút thắt bằng profiler thay vì đoán.</span></div>
+    <div><b>Mang về từ ②</b><span>Biết khi nào nên dùng threads, processes hay async, và scale theo tín hiệu nào.</span></div>
+    <div><b>Mang về từ ③</b><span>Một bản thiết kế có số liệu thật, đủ để bảo vệ trước người duyệt ngân sách.</span></div>
+  </div>
+  <p class="note" style="margin-top:.9em">LogiX-VN trong bài là công ty <b>hư cấu</b>. Bấm vào một phần để nhảy tới. Chọn <b>mức</b> ở cột trái để mở thêm gợi ý.</p>
+</section>
+
+<!-- ===================== REPO MAP ===================== -->
+<section class="slide" data-sec="all" data-title="Bản đồ repo" data-group="Tổng quan" id="repo">
+  <div class="kick">Tổng quan <span class="chip">bấm vào từng file</span></div>
+  <h2>File nào bạn sửa, file nào bị khóa</h2>
+  <div class="body c23">
+    <div class="tree" id="tree"></div>
+    <div class="stack">
+      <div class="card fill stack" id="tree-detail"></div>
+      <div class="btns legend"><span class="tg edit">bạn sửa</span><span class="tg frozen">FROZEN</span><span class="tg out">kết quả</span><span class="tg doc">đọc</span></div>
+      <p class="note">FROZEN được khóa bằng <code>FROZEN.sha256</code>. Grader kiểm hash trước khi chấm. Chỉ cần sửa một byte là toàn bài bị chấm 0.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 1 · DAY ===================== -->
+<section class="slide" data-sec="all" data-title="Một buổi lab" data-group="Tổng quan" id="day">
+  <div class="kick">Tổng quan <span class="chip">bấm vào từng khối</span></div>
+  <h2>Một buổi lab, năm khối thời gian</h2>
+  <div class="tl" id="tl">
+    <button type="button" style="flex:18;background:#5b6b78" data-k="pre">Tối hôm trước<small>15–20′</small></button>
+    <button type="button" style="flex:5;background:#6e7d89" data-k="brief">11:00<small>brief</small></button>
+    <button type="button" style="flex:40;background:var(--s1)" data-k="s1">11:05–11:45<small>① Một GPU</small></button>
+    <button type="button" style="flex:40;background:var(--s2)" data-k="s2">11:45–12:25<small>② Một cụm</small></button>
+    <button type="button" style="flex:20;background:var(--s3)" data-k="s3">12:25–12:45<small>③ Thiết kế</small></button>
+    <button type="button" style="flex:15;background:#5b6b78" data-k="sub">12:45–13:00<small>nộp</small></button>
+  </div>
+  <div class="body c2" style="margin-top:1.2em">
+    <div class="card fill stack" id="tl-detail"></div>
+    <div class="stack">
+      <h3>Nếu chậm hơn kế hoạch</h3>
+      <ul class="tight">
+        <li><b>11:45 là điểm cắt cứng.</b> Chưa xong ① thì dùng <code>fixtures/s1_example.json</code> và sang ② ngay. Điểm script của ① khi đó bằng 0, nhưng ② và ③ không bị chặn.</li>
+        <li>Mỗi phần có Mức 1 tự hoàn chỉnh. Làm xong Mức 1 của cả ba phần được khoảng 60 điểm.</li>
+        <li><code>python run.py status</code> cho biết bạn đang ở đâu.</li>
+      </ul>
+      <pre class="code">$ python run.py status
+  ── s1 ──
+   ● baseline measured
+   ○ ≥ 3 optimised runs
+  ...
+  ██████████······ 6/14</pre>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 2 · HOW SCORED ===================== -->
+<section class="slide" data-sec="all" data-title="Điểm và AI" data-group="Tổng quan" id="rules">
+  <div class="kick">Tổng quan <span class="chip">100 điểm + 10 bonus</span></div>
+  <h2>Điểm nằm ở thứ chỉ bạn mới có</h2>
+  <p class="sub">Bạn được dùng AI để hỏi và để đọc lỗi. Nhưng một mô hình ngôn ngữ không có GPU của bạn, laptop của bạn, hay ứng dụng của bạn.</p>
+  <div class="body c32">
+    <table class="t">
+      <tr><th>Phần</th><th class="n">Script</th><th class="n">TA</th><th>Bằng chứng chính</th></tr>
+      <tr><td><span class="tag" style="--c:var(--s1);--ct:var(--s1t)">①</span></td><td class="n">25</td><td class="n">10</td><td>raw timing từng vòng, vân tay GPU, accuracy guard, <code>OPTIMISE.md</code></td></tr>
+      <tr><td><span class="tag" style="--c:var(--s2);--ct:var(--s2t)">②</span></td><td class="n">30</td><td class="n">10</td><td>dự đoán lưu <i>trước</i> khi đo, 12 ô matrix, shard, policy chấm trên seed ẩn</td></tr>
+      <tr><td><span class="tag" style="--c:var(--s3);--ct:var(--s3t)">③</span></td><td class="n">12</td><td class="n">13</td><td>số liệu khớp với ①②, manifest hợp lệ, thiết kế có lý do</td></tr>
+      <tr><td>Bonus</td><td class="n" colspan="2">+10</td><td>YOLOX (+6), gloo all-reduce, Ray / 3.14t, tự cài driver</td></tr>
+    </table>
+    <div class="stack">
+      <div class="card"><h3>Vấn đáp 2 phút</h3><p style="margin-top:.3em">TA chỉ vào một con số bất kỳ trong bài và hỏi: số này từ đâu ra? Nếu đổi batch thì nó đổi thế nào? Không trả lời được thì phần chứa con số đó bị 0 điểm.</p></div>
+      <div class="card"><h3>0 điểm toàn bài nếu</h3><ul class="tight"><li>sửa file FROZEN (grader kiểm hash);</li><li>bịa hoặc sửa tay số đo;</li><li>nộp kết quả của máy người khác.</li></ul></div>
+      <p class="note">Dự đoán sai thì không mất điểm. Sửa dự đoán sau khi đã đo thì mất điểm.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== S1 · STACK ===================== -->
+<section class="slide" data-sec="s1" data-title="Đọc stack GPU" data-group="① Một GPU" id="s1-stack">
+  <div class="kick">① Một GPU · 5′ đầu <span class="chip">python run.py check env</span></div>
+  <h2>Trước khi tối ưu, biết máy mình là gì</h2>
+  <div class="body c23">
+    <div class="tower" id="tower" role="group" aria-label="Các tầng stack GPU">
+      <button type="button" class="img" data-k="fw"><span>Framework</span><code>torch 2.x+cu12x</code></button>
+      <button type="button" class="img" data-k="lib"><span>Thư viện</span><code>cuDNN · cuBLAS · NCCL</code></button>
+      <button type="button" class="img" data-k="rt"><span>CUDA runtime</span><code>torch.version.cuda</code></button>
+      <button type="button" class="host" data-k="umd"><span>User-mode driver</span><code>libcuda.so</code></button>
+      <button type="button" class="host" data-k="kmd"><span>Kernel driver</span><code>nvidia.ko · nvidia-smi</code></button>
+      <button type="button" class="host" data-k="hw" aria-pressed="true"><span>GPU</span><code>T4 = sm_75</code></button>
+      <p class="note" style="margin-top:.4em"><b style="color:var(--c)">▌</b> đi kèm wheel hoặc image &nbsp; <b style="color:var(--ink3)">▌</b> nằm trên máy host</p>
+    </div>
+    <div class="stack">
+      <div class="card fill stack" id="tower-detail"></div>
+      <div class="quiz card" id="q1">
+        <h3>Thử nhanh</h3>
+        <p style="margin-top:.3em"><code>nvidia-smi</code> ghi "CUDA Version: 12.4", còn <code>torch.version.cuda</code> là "12.8". Chuyện gì xảy ra?</p>
+        <button type="button" class="btn" data-ok="0">Chạy bình thường, hai số không liên quan</button>
+        <button type="button" class="btn" data-ok="1">Có thể lỗi "driver too old": runtime mới hơn mức driver hỗ trợ</button>
+        <button type="button" class="btn" data-ok="0">Lỗi phần cứng, phải đổi GPU</button>
+        <div class="why" hidden>Con số trong <code>nvidia-smi</code> là <b>mức CUDA tối đa mà driver hỗ trợ</b>, không phải bản CUDA đã cài. Runtime cũ hơn hoặc bằng mức đó thì chạy được. Runtime mới hơn thì cần driver mới hơn, hoặc gói forward-compat trên GPU datacenter. Đây là lỗi ở tầng driver, không phải lỗi của GPU.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== S1 · PIPELINE ===================== -->
+<section class="slide" data-sec="s1" data-title="Thời gian đi đâu" data-group="① Một GPU" id="s1-pipe">
+  <div class="kick">① Một GPU · cơ chế <span class="toy">mô hình đồ chơi · không phải số T4</span></div>
+  <h2>Một step train có ba đoạn, và đoạn chậm nhất quyết định tốc độ</h2>
+  <div class="body c32">
+    <div class="stack">
+      <svg id="pipe-svg" viewBox="0 0 640 250" style="width:100%;height:auto" role="img" aria-label="Thời gian mỗi step"></svg>
+      <div class="kpis">
+        <div class="kpi"><small>img/s</small><b id="pp-ips">–</b></div>
+        <div class="kpi"><small>GPU bận</small><b id="pp-gpu">–</b></div>
+        <div class="kpi"><small>nút thắt</small><b id="pp-bn">–</b></div>
+        <div class="kpi"><small>so với mặc định</small><b id="pp-x">–</b></div>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="grid-ctl">
+        <label class="ctl">CPU core <output id="pp-c-o">2</output><input id="pp-c" type="range" min="2" max="16" step="2" value="2"></label>
+        <label class="ctl">num_workers <output id="pp-w-o">0</output><input id="pp-w" type="range" min="0" max="8" value="0"></label>
+        <label class="ctl">batch <output id="pp-b-o">16</output><input id="pp-b" type="range" min="0" max="5" value="0"></label>
+      </div>
+      <div class="btns" role="group" aria-label="precision"><span class="note" style="align-self:center">precision</span><button class="btn" type="button" data-pp="prec" data-v="fp32" aria-pressed="true">fp32</button><button class="btn" type="button" data-pp="prec" data-v="fp16" aria-pressed="false">fp16 + tensor core</button></div>
+      <div class="btns" role="group" aria-label="resize"><span class="note" style="align-self:center">resize ở</span><button class="btn" type="button" data-pp="prep" data-v="cpu" aria-pressed="true">CPU (PIL)</button><button class="btn" type="button" data-pp="prep" data-v="gpu" aria-pressed="false">GPU</button></div>
+      <details class="hint"><summary>Đọc biểu đồ</summary><p style="margin-top:.4em">Với <code>num_workers=0</code>, mọi việc chạy nối tiếp nhau. Khi có worker, việc chuẩn bị dữ liệu chạy song song với GPU, nên step chỉ còn dài bằng đoạn chậm nhất. Hãy thử tăng worker vượt quá số core.</p></details>
+      <details class="hint lv2"><summary>Câu hỏi mức 2</summary><p style="margin-top:.4em">Bật fp16 lúc nút thắt đang là data: img/s đổi bao nhiêu? Vậy thứ tự sửa có quan trọng không?</p></details>
+      <p class="note">Mô hình này chỉ để hiểu cơ chế. Số thật phải đo bằng <code>run.py s1 profile</code> trên GPU của bạn.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== S1 · SYNC ===================== -->
+<section class="slide" data-sec="s1" data-title="Đo cho đúng" data-group="① Một GPU" id="s1-sync">
+  <div class="kick">① Một GPU · đo lường</div>
+  <h2>GPU chạy bất đồng bộ, nên đồng hồ đặt sai chỗ sẽ nói dối</h2>
+  <div class="body c32">
+    <div class="stack">
+      <svg id="sync-svg" viewBox="0 0 640 210" style="width:100%;height:auto" role="img" aria-label="CPU và GPU theo thời gian"></svg>
+      <div class="btns"><button type="button" class="btn" id="sync-no" aria-pressed="true">không synchronize</button><button type="button" class="btn" id="sync-yes" aria-pressed="false">có torch.cuda.synchronize()</button></div>
+    </div>
+    <div class="stack">
+      <p>CPU chỉ <b>xếp kernel vào hàng</b> rồi chạy tiếp ngay. Nếu dừng đồng hồ lúc CPU xong thì bạn đo được tốc độ xếp hàng, không phải tốc độ GPU tính.</p>
+      <div class="card"><h3>Vì vậy <code>bench.py</code> luôn</h3><ul class="tight"><li>warmup trước (một lần chạy "lạnh" riêng, ghi là <b>cold start</b>);</li><li>gọi <code>synchronize()</code> trước mỗi lần đọc đồng hồ;</li><li>lấy median và p95, không lấy lần chạy nhanh nhất;</li><li>so dự đoán với một bản tham chiếu fp32 (khớp ≥ 98%).</li></ul></div>
+      <p class="note">Hệ quả: mỗi lần gọi <code>.item()</code> trong vòng lặp cũng là một lần đồng bộ ngầm.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== S1 · LOOP ===================== -->
+<section class="slide" data-sec="s1" data-title="Vòng tối ưu và bẫy" data-group="① Một GPU" id="s1-loop">
+  <div class="kick">① Một GPU · vòng lặp <span class="chip">lật thẻ khi đã tự đo</span></div>
+  <h2>Đo → gọi tên → sửa một thứ → đo lại</h2>
+  <div class="body c2">
+    <div class="stack">
+      <pre class="code">python run.py s1 profile --tag baseline   <span class="dim"># thời gian đi đâu?</span>
+python run.py s1 bench   --tag baseline
+<span class="dim"># sửa MỘT thứ trong lab/s1/pipeline.py</span>
+python run.py s1 bench   --tag workers2
+python run.py s1 report                   <span class="dim"># so sánh mọi tag</span>
+python run.py s1 export  --tag &lt;tốt-nhất&gt;  <span class="dim"># → results/s1.json</span></pre>
+      <div class="card fill"><h3>Một dòng trong OPTIMISE.md</h3><p class="mono" style="font-size:.82em;margin-top:.35em">tag: workers2 · thấy: chờ dữ liệu 78% step · đổi: num_workers 0→2 · train 210→530 img/s · vì sao: …</p><p class="note" style="margin-top:.35em">Ví dụ minh họa về hình thức, không phải số đo. Bắt buộc có ít nhất <b>một bước không giúp gì</b>, kèm lời giải thích.</p></div>
+      <details class="hint lv3"><summary>Mức 3 · YOLOX-tiny</summary><p style="margin-top:.4em">Dựng YOLOX trên runtime hôm nay (Python 3.13, torch 2.11): repo upstream ghim gói cũ. Ghi <code>SETUP-yolox.md</code> sao cho người khác làm theo được, rồi áp cùng thang tối ưu. Nút thắt tiền xử lý và NMS trên CPU là phần thú vị nhất. Xem <code>docs/yolox-challenge.md</code>.</p></details>
+    </div>
+    <div class="flips" id="flips">
+      <div class="flip" tabindex="0"><div class="in"><div class="f"><h3>num_workers = 8</h3><p>Nhiều worker hơn thì luôn nhanh hơn?</p></div><div class="b">Colab free có khoảng 2 vCPU. Vượt số core thì các worker tranh nhau CPU, và tốc độ có thể <b>giảm</b>. Đo trên máy của bạn.</div></div></div>
+      <div class="flip" tabindex="0"><div class="in"><div class="f"><h3>bf16 trên T4</h3><p>bf16 "an toàn hơn" fp16, vậy dùng luôn?</p></div><div class="b">T4 (Turing, <code>sm_75</code>) có tensor core fp16 nhưng không có đường nhanh cho bf16. Trên T4, dùng fp16 + <code>GradScaler</code>.</div></div></div>
+      <div class="flip" tabindex="0"><div class="in"><div class="f"><h3>torch.compile</h3><p>Nhanh hơn, vậy bật luôn?</p></div><div class="b">Ổn định thì có thể nhanh hơn, nhưng compile mất hàng chục giây. Thời gian đó là <b>cold start</b> của replica, và ② lẫn ③ sẽ phải trả.</div></div></div>
+      <div class="flip" tabindex="0"><div class="in"><div class="f"><h3>AMP trên P100</h3><p>Kaggle cho P100. AMP sẽ nhanh gấp 2?</p></div><div class="b">P100 (Pascal) không có tensor core nên lợi ích rất nhỏ. Grader dùng ngưỡng speed-up <b>theo loại GPU</b>. Hãy viết vì sao.</div></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== S2 · MAP + PREDICT ===================== -->
+<section class="slide" data-sec="s2" data-title="Dự đoán matrix" data-group="② Một cụm" id="s2-map">
+  <div class="kick">② Một cụm · bậc 1–4 <span class="chip">dự đoán trước, đo sau</span></div>
+  <h2>Ba loại việc, bốn cách chạy: đoán speed-up</h2>
+  <div class="body c32">
+    <div class="stack">
+      <div class="pgrid" id="pgrid">
+        <div></div><div class="h">threads</div><div class="h">processes</div><div class="h">async</div>
+        <div><b>W1</b> <span class="note">Python thuần</span></div><div class="cell"><input aria-label="W1 threads" data-k="w1t"><span class="rv">1.03×</span></div><div class="cell"><input aria-label="W1 processes" data-k="w1p"><span class="rv">3.40×</span></div><div class="cell"><input aria-label="W1 async" data-k="w1a"><span class="rv">0.99×</span></div>
+        <div><b>W2</b> <span class="note">sha256 (C)</span></div><div class="cell"><input aria-label="W2 threads" data-k="w2t"><span class="rv">5.88×</span></div><div class="cell"><input aria-label="W2 processes" data-k="w2p"><span class="rv">3.27×</span></div><div class="cell"><input aria-label="W2 async" data-k="w2a"><span class="rv">1.00×</span></div>
+        <div><b>W3</b> <span class="note">chờ mạng</span></div><div class="cell"><input aria-label="W3 threads" data-k="w3t"><span class="rv">7.89×</span></div><div class="cell"><input aria-label="W3 processes" data-k="w3p"><span class="rv">6.49×</span></div><div class="cell"><input aria-label="W3 async" data-k="w3a"><span class="rv">7.82×</span></div>
+      </div>
+      <div class="btns"><button type="button" class="btn primary" id="pg-reveal">Xem một kết quả mẫu</button><button type="button" class="btn" id="pg-clear">Xoá</button></div>
+      <p class="note">Kết quả mẫu đo trên <b>một</b> laptop 8 worker khi soạn lab. Máy bạn sẽ khác, nên đáp án thật là <code>run.py s2 matrix</code> trên máy bạn. Bản dự đoán thật phải ghi vào <code>submission/s2/predictions.yaml</code>.</p>
+    </div>
+    <div class="stack">
+      <div class="card"><h3>Lần chạy đầu tiên sẽ có ô lỗi</h3><p style="margin-top:.3em">Đó là chủ ý. <code>run_processes</code> không chạy được dưới <code>spawn</code>, và <code>run_async</code> còn trống. Sửa cả hai rồi đo lại.</p></div>
+      <details class="hint"><summary>Gợi ý 1</summary><p style="margin-top:.4em">Ba loại việc khác nhau ở chỗ: lúc chạy, chúng có cần <b>trình thông dịch Python</b> không?</p></details>
+      <details class="hint lv2"><summary>Gợi ý 2</summary><p style="margin-top:.4em">Process con nhận hàm qua pickle. Lambda và hàm lồng không có tên ở cấp module.</p></details>
+      <details class="hint lv3"><summary>Mức 3</summary><p style="margin-top:.4em">Chạy W1 với threads trên Python 3.14t (free-threaded). Hãy dự đoán trước, rồi giải thích vì sao kết quả khác.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== S2 · GIL ===================== -->
+<section class="slide" data-sec="s2" data-title="GIL nhìn thấy được" data-group="② Một cụm" id="s2-gil">
+  <div class="kick">② Một cụm · cơ chế <span class="toy">sơ đồ khái niệm</span></div>
+  <h2>Bốn thread, một chìa khóa: ai được chạy lúc nào</h2>
+  <div class="body c32">
+    <div class="stack">
+      <svg id="gil-svg" viewBox="0 0 640 230" style="width:100%;height:auto" role="img" aria-label="Thread theo thời gian"></svg>
+      <div class="btns"><button type="button" class="btn" data-gil="w1" aria-pressed="true">W1 Python thuần</button><button type="button" class="btn" data-gil="w2" aria-pressed="false">W2 trong C (nhả GIL)</button><button type="button" class="btn" data-gil="w3" aria-pressed="false">W3 chờ mạng</button></div>
+    </div>
+    <div class="stack">
+      <div class="card fill" id="gil-detail"></div>
+      <p class="note">CPython chỉ cho một thread chạy bytecode Python tại một thời điểm. Code C như <code>hashlib</code> hay numpy có thể nhả khóa trong lúc tính. Lời gọi chờ IO cũng nhả khóa.</p>
+      <details class="hint lv2"><summary>Còn processes thì sao?</summary><p style="margin-top:.4em">Mỗi process có trình thông dịch và GIL riêng. Cái giá phải trả là khởi động process, pickle dữ liệu và bộ nhớ không dùng chung. Hãy đo spawn overhead của bạn.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== S2 · SPAWN ===================== -->
+<section class="slide" data-sec="s2" data-title="spawn import lại file" data-group="② Một cụm" id="s2-spawn">
+  <div class="kick">② Một cụm · lỗi cài sẵn <span class="chip">python run.py s2 spawn</span></div>
+  <h2>Process con import lại file của bạn từ dòng đầu</h2>
+  <div class="body c2">
+    <div class="stack">
+      <pre class="code" id="spawn-code"></pre>
+      <div class="btns"><button type="button" class="btn" data-sp="parent" aria-pressed="true">process cha chạy</button><button type="button" class="btn" data-sp="child" aria-pressed="false">process con import</button></div>
+    </div>
+    <div class="stack">
+      <div class="card fill" id="spawn-detail"></div>
+      <p>Linux cũ dùng <code>fork</code>: process con là bản sao bộ nhớ và không chạy lại gì. macOS và Windows mặc định dùng <code>spawn</code>: một Python mới khởi động và <b>import lại module</b>. Lab ép <code>spawn</code> trên mọi máy để ai cũng gặp cùng một luật.</p>
+      <details class="hint"><summary>Gợi ý</summary><p style="margin-top:.4em">Dòng nào chỉ được phép chạy ở process cha? Python có một cách quen thuộc để phân biệt "được chạy trực tiếp" với "được import".</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== S2 · AMDAHL ===================== -->
+<section class="slide" data-sec="s2" data-title="Amdahl: fit số của bạn" data-group="② Một cụm" id="s2-amdahl">
+  <div class="kick">② Một cụm · công cụ <span class="chip">python run.py s2 scale --w w1 --mode processes</span></div>
+  <h2>Phần không song song được đặt trần cho mọi đường scaling</h2>
+  <div class="body c32">
+    <div class="stack">
+      <svg id="am-svg" viewBox="0 0 640 260" style="width:100%;height:auto" role="img" aria-label="Speed-up theo số worker"></svg>
+      <p class="note"><code>S(n) = 1 / (s + (1 − s)/n)</code>. Đường nét đứt là lý tưởng <code>S = n</code>.</p>
+    </div>
+    <div class="stack">
+      <label class="ctl">s (phần nối tiếp) <output id="am-s-o">0.10</output><input id="am-s" type="range" min="0" max="0.6" step="0.01" value="0.10"></label>
+      <div class="card stack">
+        <h3>Nhập S(n) bạn đo được</h3>
+        <div class="btns" style="gap:.6em">
+          <label class="ctl">S(2)<input class="num" id="am-2" inputmode="decimal" placeholder="1.84"></label>
+          <label class="ctl">S(4)<input class="num" id="am-4" inputmode="decimal" placeholder="3.10"></label>
+          <label class="ctl">S(8)<input class="num" id="am-8" inputmode="decimal" placeholder="3.64"></label>
+        </div>
+        <div class="btns"><button class="btn primary" type="button" id="am-fit">Fit s</button></div>
+        <p id="am-out" class="mono" style="font-size:.85em"></p>
+      </div>
+      <details class="hint lv2"><summary>Vì sao S(8) thấp?</summary><p style="margin-top:.4em">Laptop có core hiệu năng và core tiết kiệm điện, còn spawn và pickle là phần nối tiếp. Số core vật lý cũng có hạn. Giá trị <code>s</code> fit ra gom tất cả những thứ đó lại: hãy chỉ ra phần nào lớn nhất.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== S2 · SHARD ===================== -->
+<section class="slide" data-sec="s2" data-title="Chia dữ liệu: hai lỗi" data-group="② Một cụm" id="s2-shard">
+  <div class="kick">② Một cụm · bậc 5 <span class="toy">mô phỏng trong trình duyệt</span></div>
+  <h2>6,000 kiện hàng, 4 process: mỗi kiện phải được xử lý đúng một lần</h2>
+  <div class="body c32">
+    <div class="stack">
+      <svg id="sh-svg" viewBox="0 0 640 220" style="width:100%;height:auto" role="img" aria-label="Số kiện mỗi worker"></svg>
+      <div class="kpis">
+        <div class="kpi" id="sh-k1"><small>đúng một lần</small><b id="sh-once">–</b></div>
+        <div class="kpi" id="sh-k2"><small>bị trùng</small><b id="sh-dup">–</b></div>
+        <div class="kpi" id="sh-k3"><small>bị mất</small><b id="sh-miss">–</b></div>
+        <div class="kpi" id="sh-k4"><small>lệch tải</small><b id="sh-imb">–</b></div>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="btns" role="group"><span class="note" style="align-self:center;width:100%">khóa chia</span><button class="btn" type="button" data-sh="key" data-v="depot" aria-pressed="true">theo kho</button><button class="btn" type="button" data-sh="key" data-v="id" aria-pressed="false">theo mã kiện</button></div>
+      <div class="btns" role="group"><span class="note" style="align-self:center;width:100%">hàm băm</span><button class="btn" type="button" data-sh="hash" data-v="salted" aria-pressed="true">mỗi process một salt</button><button class="btn" type="button" data-sh="hash" data-v="stable" aria-pressed="false">ổn định giữa process</button></div>
+      <p>Mỗi worker nhận <b>toàn bộ</b> danh sách và tự giữ phần của mình. Vì không có điều phối trung tâm, mọi worker phải tính ra <b>cùng một</b> câu trả lời.</p>
+      <details class="hint"><summary>Gợi ý</summary><p style="margin-top:.4em">Mô phỏng này chỉ cho biết <i>có</i> hai lỗi. Hãy tìm trong Python thật: <code>hash()</code> của chuỗi có giống nhau ở hai lần chạy <code>python</code> khác nhau không?</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== S2 · AUTOSCALE ===================== -->
+<section class="slide" data-sec="s2" data-title="Autoscaler playground" data-group="② Một cụm" id="s2-auto">
+  <div class="kick">② Một cụm · bậc 6 <span class="toy">bản đồ chơi · không phải seed chấm</span></div>
+  <h2>Scale theo CPU, hay theo việc đang chờ?</h2>
+  <div class="body c32">
+    <div class="stack">
+      <svg id="au-svg" viewBox="0 0 640 250" style="width:100%;height:auto" role="img" aria-label="Hàng đợi và số worker theo thời gian"></svg>
+      <div class="kpis">
+        <div class="kpi"><small>A · CPU · chi phí</small><b id="au-ca">–</b></div>
+        <div class="kpi"><small>B · queue · chi phí</small><b id="au-cb">–</b></div>
+        <div class="kpi"><small>B · p95 chờ</small><b id="au-pb">–</b></div>
+        <div class="kpi"><small>B · worker-giây</small><b id="au-wb">–</b></div>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="grid-ctl">
+        <label class="ctl">T_cold (từ ①) <output id="au-cold-o">20</output>s<input id="au-cold" type="range" min="0" max="60" step="5" value="20"></label>
+        <label class="ctl">B · việc chờ / worker <output id="au-t-o">8</output><input id="au-t" type="range" min="1" max="40" value="8"></label>
+        <label class="ctl">B · cửa sổ scale-down <output id="au-win-o">30</output>s<input id="au-win" type="range" min="0" max="90" step="5" value="30"></label>
+      </div>
+      <div class="btns"><button class="btn" type="button" id="au-count" aria-pressed="true">B đếm cả worker đang khởi động</button></div>
+      <div class="btns"><span class="note" style="align-self:center">traffic</span><button class="btn" type="button" data-seed="1" aria-pressed="true">mẫu 1</button><button class="btn" type="button" data-seed="2" aria-pressed="false">mẫu 2</button><button class="btn" type="button" data-seed="3" aria-pressed="false">mẫu 3</button></div>
+      <p class="note">Chi phí = worker-giây + 0.2 × tổng số giây khách phải chờ quá SLO 2 s. Đây đúng là công thức của <code>sim.py</code>. Policy thật của bạn là code trong <code>lab/s2/policy.py</code>, và được chấm trên seed ẩn.</p>
+      <details class="hint lv2"><summary>Câu hỏi mức 2</summary><p style="margin-top:.4em">Tắt "đếm cả worker đang khởi động" rồi tăng T_cold. Chuyện gì xảy ra với worker-giây? Vì sao?</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== S3 · BRIEF ===================== -->
+<section class="slide" data-sec="s3" data-title="Đề mở" data-group="③ Thiết kế" id="s3-brief">
+  <div class="kick">③ Scale ứng dụng của bạn · 20′ <span class="chip">chủ đề tự do · định dạng tự do</span></div>
+  <h2>Ứng dụng của bạn đang phục vụ 1 người. Thiết kế để phục vụ 100×.</h2>
+  <div class="body c23">
+    <div class="stack">
+      <p>Chọn bất kỳ ứng dụng AI nào bạn quan tâm. Không có đáp án đúng, chỉ có thiết kế <b>tự nhất quán, có số liệu, có lý do</b>.</p>
+      <div class="card fill"><h3>Gợi ý chủ đề</h3><ul class="tight" style="margin-top:.3em"><li>chatbot RAG tài liệu nội bộ</li><li>camera đếm người ở cửa hàng</li><li>speech-to-text cho call center</li><li>OCR hóa đơn cho 300 cửa hàng</li><li>agent hỗ trợ lập trình cho nhóm 50 người</li><li>phân loại ảnh kiện hàng (model ở ①)</li></ul></div>
+      <p class="note">Nộp: <code>design.yaml</code> (máy kiểm số) + <code>DESIGN.*</code> (Markdown, PDF, slide hoặc ảnh vẽ tay) + 2–4 manifest.</p>
+    </div>
+    <div class="stack">
+      <h3>Tám câu hỏi. Bấm để xem câu trả lời yếu và mạnh khác nhau ở đâu</h3>
+      <div class="btns" id="q8"></div>
+      <div class="card" id="q8-detail"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== S3 · SIZING ===================== -->
+<section class="slide" data-sec="s3" data-title="Máy tính sizing" data-group="③ Thiết kế" id="s3-size">
+  <div class="kick">③ Scale ứng dụng của bạn · công cụ <span class="chip">copy kết quả vào design.yaml</span></div>
+  <h2>Ba công thức, một tầng: thay số của bạn</h2>
+  <div class="body c2">
+    <div class="stack">
+      <div class="grid-ctl">
+        <label class="ctl">λ peak (req/s)<input class="num" id="z-l" value="40"></label>
+        <label class="ctl">tỉ lệ vào tầng này<input class="num" id="z-sh" value="1"></label>
+        <label class="ctl">X: req/s một replica<input class="num" id="z-x" value="25"></label>
+        <label class="ctl">ρ: mức tải mục tiêu<input class="num" id="z-r" value="0.7"></label>
+        <label class="ctl">W: giây mỗi request<input class="num" id="z-w" value="0.4"></label>
+        <label class="ctl">T_cold (s)<input class="num" id="z-c" value="20"></label>
+        <label class="ctl">GPU / replica<input class="num" id="z-g" value="1"></label>
+        <label class="ctl">$ / GPU-giờ<input class="num" id="z-p" value="0.35"></label>
+        <label class="ctl">giờ peak / ngày<input class="num" id="z-hp" value="4"></label>
+        <label class="ctl">replica tối thiểu<input class="num" id="z-min" value="1"></label>
+      </div>
+      <p class="note">Giá trong ô chỉ là ví dụ. Lấy X và T_cold từ <code>results/s1.json</code> nếu tầng này là model ở ①.</p>
+    </div>
+    <div class="stack">
+      <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
+        <div class="kpi"><small>replicas peak</small><b id="z-o-rep">–</b></div>
+        <div class="kpi"><small>L = λW đang xử lý</small><b id="z-o-L">–</b></div>
+        <div class="kpi"><small>dồn trong T_cold</small><b id="z-o-h">–</b></div>
+        <div class="kpi"><small>GPU-giờ / ngày</small><b id="z-o-gh">–</b></div>
+        <div class="kpi"><small>$ / ngày</small><b id="z-o-d">–</b></div>
+        <div class="kpi"><small>$ / 1,000 request peak</small><b id="z-o-k">–</b></div>
+      </div>
+      <pre class="code" id="z-yaml"></pre>
+      <div class="btns"><button class="btn primary" type="button" id="z-copy">Copy YAML</button><span class="note" id="z-copied" style="align-self:center"></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== S3 · CREATIVE ===================== -->
+<section class="slide" data-sec="s3" data-title="TA đánh giá gì" data-group="③ Thiết kế" id="s3-rubric">
+  <div class="kick">③ Scale ứng dụng của bạn · đánh giá</div>
+  <h2>Máy kiểm số khớp. TA đánh giá thiết kế có hay không.</h2>
+  <div class="body c32">
+    <table class="t">
+      <tr><th>Tiêu chí</th><th>Yếu</th><th>Tốt</th><th>Xuất sắc</th></tr>
+      <tr><td><b>Giả định</b></td><td>không có nguồn</td><td>có lý do</td><td>có kịch bản khi giả định sai</td></tr>
+      <tr><td><b>Nút thắt</b></td><td>đoán</td><td>dẫn đúng số từ ①②</td><td>tự đo trên ứng dụng của mình</td></tr>
+      <tr><td><b>Đánh đổi</b></td><td>một phương án</td><td>hai phương án có so sánh</td><td>chỉ ra điểm hòa vốn</td></tr>
+      <tr><td><b>Hỏng hóc</b></td><td>"server down"</td><td>cụ thể với ứng dụng</td><td>phát hiện sớm và giảm tác động</td></tr>
+      <tr><td><b>Trình bày</b></td><td>khó theo dõi</td><td>rõ ràng</td><td>người ngoài đọc 2 phút là hiểu</td></tr>
+    </table>
+    <div class="stack">
+      <div class="card fill"><h3>Sáng tạo có lý do được cộng điểm</h3><p style="margin-top:.3em">Ví dụ: một kiến trúc lạ nhưng giải thích được, một sơ đồ tự vẽ dễ hiểu, một cách tiết kiệm GPU mà người khác không nghĩ ra.</p></div>
+      <div class="card"><h3>Không được điểm</h3><p style="margin-top:.3em">Một kiến trúc tham khảo copy nguyên mà không có số của bạn. Một danh sách công nghệ không có lý do chọn.</p></div>
+      <details class="hint lv3"><summary>Mức 3</summary><p style="margin-top:.4em">Ứng dụng nhiều tầng (embedding, vector DB, LLM), kịch bản preemption bằng Kueue, hoặc multi-region. So hai kiến trúc bằng chi phí trên mỗi 1,000 request.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== CHECKLIST ===================== -->
+<section class="slide" data-sec="all" data-title="Checklist nộp bài" data-group="Kết thúc" id="submit">
+  <div class="kick">Kết thúc · 12:45–13:00 <span class="chip">đánh dấu được lưu trên trình duyệt này</span></div>
+  <h2>Trước khi push</h2>
+  <div class="body c2">
+    <ul class="check" id="chk">
+      <li><input type="checkbox" id="c1"><label for="c1"><code>submission/student.txt</code> có mã học viên của bạn</label></li>
+      <li><input type="checkbox" id="c2"><label for="c2">① <code>STACK.md</code>, <code>OPTIMISE.md</code> (có một bước không giúp gì), <code>results/s1.json</code></label></li>
+      <li><input type="checkbox" id="c3"><label for="c3">② <code>predictions.yaml</code> không sửa sau khi đo, <code>FINDINGS.md</code>, <code>results/s2.json</code></label></li>
+      <li><input type="checkbox" id="c4"><label for="c4">② <code>run.py s2 shard</code> báo ✓ correct, <code>policy_queue</code> đã chạy</label></li>
+      <li><input type="checkbox" id="c5"><label for="c5">③ <code>design.yaml</code>, <code>DESIGN.*</code>, 2–4 manifest, <code>run.py s3 check</code></label></li>
+      <li><input type="checkbox" id="c6"><label for="c6"><code>python run.py grade</code> không báo FROZEN thay đổi</label></li>
+      <li><input type="checkbox" id="c7"><label for="c7">Chọn sẵn một con số để giải thích trong vấn đáp</label></li>
+    </ul>
+    <div class="stack">
+      <pre class="code">python run.py status
+python run.py grade
+git add submission results/*.json results/s1 results/s2
+git commit -m "LAB17: submit"
+git push</pre>
+      <div class="card"><h3>Lệnh hay dùng</h3>
+        <ul class="tight cmds" style="margin-top:.4em">
+          <li><code>check env | local</code><span>kiểm môi trường</span></li>
+          <li><code>s1 profile | bench | report | export</code><span>① đo và xuất</span></li>
+          <li><code>s2 spawn | matrix | scale | shard | autoscale | export</code><span>② từng bậc</span></li>
+          <li><code>s3 check</code><span>③ tính nhất quán</span></li>
+        </ul></div>
+      <p class="note" id="chk-n"></p>
+    </div>
+  </div>
+</section>
+
+    </div></div>
+  </section>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(s,r){return (r||document).querySelector(s)}, $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+function css(k){return getComputedStyle(document.documentElement).getPropertyValue(k).trim()}
+function fmt(x,d){if(!isFinite(x))return "–";return Math.abs(x)>=100?Math.round(x).toLocaleString("en-US"):x.toFixed(d===undefined?1:d)}
+
+/* ---------- navigation ---------- */
+var slides=$$(".slide"), cur=0, redraws={};
+var toc=$("#toc"), group=null;
+slides.forEach(function(s,i){
+  var g=s.dataset.group;
+  if(g!==group){group=g;var h=document.createElement("h4");var sec=s.dataset.sec;var col=sec==="s1"?"var(--s1)":sec==="s2"?"var(--s2)":sec==="s3"?"var(--s3)":"var(--accent)";h.innerHTML='<i style="background:'+col+'"></i>'+g;toc.appendChild(h)}
+  var a=document.createElement("a");a.href="#"+s.id;a.innerHTML="<em>"+String(i+1).padStart(2,"0")+"</em>"+s.dataset.title;
+  a.addEventListener("click",function(e){e.preventDefault();go(i)});toc.appendChild(a);
+});
+var links=$$("a",toc);
+function go(i,noHash){
+  cur=Math.max(0,Math.min(slides.length-1,i));
+  slides.forEach(function(s,k){s.classList.toggle("on",k===cur)});
+  links.forEach(function(a,k){a.classList.toggle("on",k===cur)});
+  var s=slides[cur];
+  $("#crumb").textContent=s.dataset.group+" · "+s.dataset.title;
+  $("#pos").textContent=(cur+1)+" / "+slides.length;
+  $("#prog").style.width=((cur+1)/slides.length*100)+"%";
+  if(!noHash){try{history.replaceState(null,"","#"+s.id)}catch(e){location.hash=s.id}}
+  if(redraws[s.id])redraws[s.id]();
+  if(typeof fit==="function")fit();
+  if(window.matchMedia("(max-width:860px)").matches&&!noHash){try{window.scrollTo({top:Math.max(0,$("#stage").getBoundingClientRect().top+window.scrollY-60)})}catch(e){}}
+  if(document.activeElement&&document.activeElement.blur&&s.contains(document.activeElement)===false)document.activeElement.blur();
+}
+function byId(id){for(var i=0;i<slides.length;i++)if(slides[i].id===id)return i;return -1}
+$("#prev").onclick=function(){go(cur-1)}; $("#next").onclick=function(){go(cur+1)};
+document.addEventListener("keydown",function(e){
+  var t=e.target.tagName; if(t==="INPUT"||t==="SELECT"||t==="TEXTAREA")return;
+  if(e.key==="ArrowRight"||e.key==="PageDown"){go(cur+1);e.preventDefault()}
+  else if(e.key==="ArrowLeft"||e.key==="PageUp"){go(cur-1);e.preventDefault()}
+  else if(e.key==="Home"){go(0)} else if(e.key==="End"){go(slides.length-1)}
+  else if(e.key==="h"||e.key==="H"){var d=$$("details.hint",slides[cur]).filter(function(x){return x.offsetParent!==null});var open=d.some(function(x){return !x.open});d.forEach(function(x){x.open=open})}
+});
+$$("[data-go]").forEach(function(b){b.addEventListener("click",function(){var k=byId(b.dataset.go);if(k>=0)go(k)})});
+window.addEventListener("hashchange",function(){var k=byId(location.hash.slice(1));if(k>=0&&k!==cur)go(k,true)});
+
+
+
+/* ---------- auto-fit: a board never overflows its 16:9 frame ---------- */
+var NARROW=window.matchMedia("(max-width:860px)");
+function fit(){
+  var s=slides[cur]; if(!s)return;
+  s.style.fontSize="";
+  if(NARROW.matches)return;
+  var base=parseFloat(getComputedStyle(s).fontSize), f=1;
+  for(var i=0;i<14&&s.scrollHeight>s.clientHeight+1;i++){f-=0.03;s.style.fontSize=(base*f).toFixed(2)+"px"}
+}
+var fitT=null;
+window.addEventListener("resize",function(){clearTimeout(fitT);fitT=setTimeout(function(){slides.forEach(function(x){x.style.fontSize=""});fit()},60)});
+document.addEventListener("toggle",function(){fit()},true);
+
+/* ---------- drawer (medium widths) ---------- */
+var appEl=$(".app"), scrim=$("#scrim");
+function drawer(open){appEl.classList.toggle("open",open);scrim.hidden=!open;$("#menu").setAttribute("aria-expanded",String(open))}
+$("#menu").onclick=function(){drawer(!appEl.classList.contains("open"))};
+scrim.onclick=function(){drawer(false)};
+document.addEventListener("keydown",function(e){if(e.key==="Escape")drawer(false)});
+links.forEach(function(a){a.addEventListener("click",function(){drawer(false)})});
+
+/* ---------- level + theme ---------- */
+var notes={"1":"Gợi ý vừa đủ để hoàn thành. Đổi mức bất cứ lúc nào.","2":"Thêm câu hỏi đào sâu và gợi ý cho phần lõi.","3":"Mở cả thử thách: YOLOX, 3.14t, kiến trúc nhiều tầng."};
+function setLevel(v){document.body.dataset.level=v;$$(".lvl button").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.lv===v))});$("#lvl-note").textContent=notes[v];store("lab17-level",v);if(typeof fit==="function")fit()}
+$$(".lvl button").forEach(function(b){b.onclick=function(){setLevel(b.dataset.lv)}});
+setLevel(store("lab17-level")||"1");
+function applyTheme(t){if(t)document.documentElement.dataset.theme=t;var dark=t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches;$("#theme").textContent=dark?"☀ sáng":"☾ tối";redrawAll()}
+$("#theme").onclick=function(){var dark=document.documentElement.dataset.theme?document.documentElement.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;var t=dark?"light":"dark";store("lab17-theme",t);applyTheme(t)};
+function redrawAll(){Object.keys(redraws).forEach(function(k){try{redraws[k]()}catch(e){}})}
+try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",function(){if(!document.documentElement.dataset.theme)redrawAll()})}catch(e){}
+
+function seg(groupSel,attr,cb){$$(groupSel).forEach(function(b){b.addEventListener("click",function(){var key=b.dataset[attr];$$(groupSel).filter(function(x){return x.dataset[attr]===key||attr==="v"}).forEach(function(x){if(x.parentNode===b.parentNode)x.setAttribute("aria-pressed",String(x===b))});cb(b)})})}
+
+/* ---------- day timeline ---------- */
+var tlText={
+ pre:["Tối hôm trước · 15–20′","<ul class='tight'><li>Colab/Kaggle: <code>python run.py check env</code> và <code>python run.py s1 data</code>.</li><li>Laptop: <code>pip install -r requirements.txt</code> rồi <code>python run.py check local</code>.</li><li>Nộp <code>results/env.json</code> và <code>results/local.json</code>, để TA biết ai chưa có GPU trước 11:00.</li></ul>"],
+ brief:["11:00 · brief 5′","Bấm chạy <code>s1 bench --tag baseline</code> ngay. Baseline chạy trong lúc bạn đọc đề, nên đừng để GPU ngồi chờ."],
+ s1:["① Một GPU · 40′","<ul class='tight'><li>Đọc stack, trả lời 2 câu trong <code>STACK.md</code>.</li><li>Profile → sửa một thứ → bench, ít nhất 3 lượt có speed-up thật.</li><li>Xuất <code>results/s1.json</code> rồi tải về laptop.</li></ul>"],
+ s2:["② Một cụm · 40′","<ul class='tight'><li>Ghi dự đoán <b>trước</b>, rồi chạy matrix.</li><li>Sửa spawn và pickle, viết async, đo đường scaling.</li><li>Sửa shard, viết <code>policy_queue</code>, rồi export.</li></ul>"],
+ s3:["③ Thiết kế · 20′","Chọn ứng dụng, trả lời 8 câu hỏi, dùng số từ ① và ②. Máy tính sizing ở trang 13 giúp phần số liệu."],
+ sub:["Nộp bài · 15′","<code>status</code> → <code>grade</code> → commit → push. Chọn sẵn một con số để giải thích trong vấn đáp."]};
+function tl(k){$$("#tl button").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.k===k))});$("#tl-detail").innerHTML="<h3>"+tlText[k][0]+"</h3><div>"+tlText[k][1]+"</div>"}
+$$("#tl button").forEach(function(b){b.onclick=function(){tl(b.dataset.k)}}); tl("s1");
+
+/* ---------- stack tower ---------- */
+var towerText={
+ hw:["GPU","Kiến trúc quyết định kernel nào chạy được. T4 là <code>sm_75</code>: có tensor core fp16, không có đường nhanh cho bf16.","<code>torch.cuda.get_device_capability()</code>","Image chỉ build cho <code>sm_90</code> → \"no kernel image is available\"."],
+ kmd:["Kernel driver","Module nhân của hệ điều hành, đi kèm <code>nvidia-smi</code>. Dòng \"CUDA Version\" là mức tối đa driver này hỗ trợ.","<code>nvidia-smi</code>","Update driver mà chưa reboot → \"Driver/library version mismatch\"."],
+ umd:["User-mode driver","<code>libcuda</code> mà runtime gọi vào. Phải cùng phiên bản với kernel driver, và container lấy nó từ host qua container toolkit.","<code>nvidia-smi</code> · <code>ldconfig -p | grep libcuda</code>","Container báo \"could not select device driver … [[gpu]]\" → thiếu toolkit hoặc CDI."],
+ rt:["CUDA runtime","Đi kèm wheel PyTorch, nên thường bạn không cần cài CUDA toolkit.","<code>torch.version.cuda</code>","Runtime mới hơn mức driver hỗ trợ → \"CUDA driver version is insufficient\"."],
+ lib:["Thư viện","Thư viện toán và giao tiếp: cuDNN (conv), cuBLAS (GEMM), NCCL (giữa các GPU).","<code>torch.backends.cudnn.version()</code>","<code>cudnn.benchmark</code> chọn thuật toán conv nhanh nhất cho shape cố định."],
+ fw:["Framework","PyTorch và wheel của nó. Bản <code>+cpu</code> không bao giờ thấy GPU.","<code>torch.__version__</code> · <code>torch.cuda.is_available()</code>","Cài nhầm wheel CPU-only → <code>is_available()</code> trả về <code>False</code> dù <code>nvidia-smi</code> vẫn chạy."]};
+function tower(k){$$("#tower button").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.k===k))});var t=towerText[k];$("#tower-detail").innerHTML="<h3>"+t[0]+"</h3><p>"+t[1]+"</p><p class='note' style='margin-top:.4em'>xem bằng: "+t[2]+"</p><p style='margin-top:.4em'><span class='wrong'>hỏng điển hình:</span> "+t[3]+"</p>"}
+$$("#tower button").forEach(function(b){b.onclick=function(){tower(b.dataset.k)}}); tower("hw");
+$$("#q1 button").forEach(function(b){b.onclick=function(){$$("#q1 button").forEach(function(x){x.style.borderColor=x.dataset.ok==="1"?"var(--ok)":(x===b?"var(--bad)":"")});$("#q1 .why").hidden=false;$("#q1 .why").insertAdjacentHTML("afterbegin",b.dataset.ok==="1"?"<span class='right'>Đúng. </span>":"<span class='wrong'>Chưa đúng. </span>");b.parentNode.querySelectorAll(".why span").forEach(function(s,i){if(i>0)s.remove()})}});
+
+
+/* ---------- repo tree ---------- */
+var TREE=[
+ ["gốc",[["run.py","doc","Một lệnh cho mọi thứ: check, s1, s2, s3, status, grade. Đọc <code>python run.py --help</code>."],["README.md","doc","Bản đồ một trang và sơ đồ ba phần."],["RUBRIC.md","doc","Script chấm gì, TA chấm gì, bonus, những gì bị 0 điểm."],["FROZEN.sha256","frozen","Hash của mọi file bị khóa."]]],
+ ["lab/s1 · ①",[["pipeline.py","edit","<b>File duy nhất bạn tối ưu ở ①.</b> Giữ đúng tên hàm trong docstring. Chậm có chủ đích ở nhiều chỗ."],["bench.py","frozen","Đo giống nhau cho mọi người: warmup, sync, median/p95, cold start, kiểm dự đoán so với fp32."],["prepare_data.py","frozen","Tạo <code>data/cifar10k.npz</code> (10k train + 2k test, cân bằng lớp)."]]],
+ ["lab/s2 · ②",[["executors.py","edit","Sửa <code>run_processes</code> và viết <code>run_async</code>."],["demo_spawn.py","edit","Hỏng dưới spawn. Sửa mà không đổi start method."],["shard.py","edit","Hai lỗi: một về tính đúng, một về cân bằng tải."],["policy.py","edit","Viết <code>policy_queue</code>. Grader replay nó trên seed ẩn."],["workloads.py","frozen","W1 Python thuần, W2 sha256, W3 gọi IO."],["cluster.py · sim.py","frozen","Cụm thật bằng process, và bản replay tất định dùng để chấm."]]],
+ ["lab/s3 · ③",[["check.py","frozen","Kiểm các con số có khớp nhau không. Không chấm thiết kế có hay hay không."]]],
+ ["templates",[["predictions.yaml","doc","Copy sang <code>submission/s2/</code> <b>trước</b> khi chạy matrix."],["design.yaml · DESIGN.md","doc","Khung cho ③. DESIGN nộp ở định dạng nào cũng được."]]],
+ ["results · submission",[["results/*.json","out","Do lệnh sinh ra, kèm vân tay thiết bị và raw timing. Không sửa tay."],["submission/","edit","Các file chữ của bạn: STACK, OPTIMISE, FINDINGS, DESIGN, manifest."]]]];
+var tree=$("#tree"), tlabel={edit:"bạn sửa",frozen:"FROZEN",out:"kết quả",doc:"đọc"};
+TREE.forEach(function(g){var d=document.createElement("div");d.className="dir";d.textContent=g[0];d.style.gridColumn="1 / -1";tree.appendChild(d);
+  g[1].forEach(function(f){var b=document.createElement("button");b.type="button";b.innerHTML='<span class="tg '+f[1]+'">'+tlabel[f[1]]+'</span>'+f[0];b.onclick=function(){$$("button",tree).forEach(function(x){x.setAttribute("aria-pressed",String(x===b))});$("#tree-detail").innerHTML="<h3 class='mono'>"+f[0]+"</h3><p>"+f[2]+"</p>"};tree.appendChild(b)})});
+$$("button",tree)[4].click();
+
+/* ---------- pipeline toy ---------- */
+var BATCH=[16,32,64,128,256,512], pp={prec:"fp32",prep:"cpu"};
+function pipe(){
+  var C=+$("#pp-c").value, w=+$("#pp-w").value, b=BATCH[+$("#pp-b").value];
+  $("#pp-c-o").textContent=C;$("#pp-w-o").textContent=w;$("#pp-b-o").textContent=b;
+  function model(C,w,b,prec,prep){
+    var prepImg = prep==="cpu"?0.32:0.03;            // ms per image of CPU work
+    var xferImg = prep==="cpu"?0.0040:0.0010;         // ms per image over PCIe (float32 vs uint8)
+    var compImg = (prec==="fp32"?0.140:0.055) + (prep==="gpu"?0.006:0);
+    var overhead = 1.6;                               // ms per step: launches, sync, optimizer
+    var par = w===0?1:Math.min(w,C)/(1+0.22*Math.max(0,w-C));
+    var tData = prepImg*b/par, tXfer=xferImg*b, tComp=compImg*b+overhead;
+    var step = w===0? tData+tXfer+tComp : Math.max(tData, tXfer+tComp);
+    return {tData:tData,tXfer:tXfer,tComp:tComp,step:step,ips:b/step*1000,gpu:(tComp)/step,
+            bn: w===0?(tData>tComp?"data (nối tiếp)":"compute"):(tData>tXfer+tComp?"data":(overhead>compImg*b?"overhead/batch":"compute"))};
+  }
+  var r=model(C,w,b,pp.prec,pp.prep), base=model(2,0,16,"fp32","cpu");
+  $("#pp-ips").textContent=fmt(r.ips,0);$("#pp-gpu").textContent=Math.round(r.gpu*100)+"%";$("#pp-bn").textContent=r.bn;$("#pp-x").textContent=fmt(r.ips/base.ips,2)+"×";
+  var W=640,H=250,pl=96,pr=48, mx=Math.max(r.tData+r.tXfer+r.tComp, base.tData+base.tXfer+base.tComp)*1.02;
+  var x=function(v){return pl+(v/mx)*(W-pl-pr)}, ink=css("--ink2"), line=css("--line");
+  var s="", c1=css("--s1"), c2=css("--warn"), c3=css("--s2");
+  s+='<text x="0" y="22" fill="'+ink+'" font-size="12">một step · ms</text>';
+  var rows=[["CPU chuẩn bị",0,r.tData,c2],["PCIe",w===0?r.tData:0,r.tXfer,c3],["GPU tính",w===0?r.tData+r.tXfer:r.tXfer,r.tComp,c1]];
+  rows.forEach(function(rw,i){var y=48+i*44;s+='<text x="0" y="'+(y+18)+'" fill="'+ink+'" font-size="12">'+rw[0]+'</text><rect x="'+pl+'" y="'+y+'" width="'+(W-pl-pr)+'" height="26" rx="5" fill="'+line+'" opacity=".45"/><rect x="'+x(rw[1])+'" y="'+y+'" width="'+Math.max(1.5,x(rw[1]+rw[2])-x(rw[1]))+'" height="26" rx="5" fill="'+rw[3]+'"/><text x="'+(x(rw[1]+rw[2])+6)+'" y="'+(y+18)+'" fill="'+css("--ink")+'" font-size="12">'+fmt(rw[2],1)+'</text>'});
+  var yS=48+3*44+10; s+='<line x1="'+x(r.step)+'" x2="'+x(r.step)+'" y1="40" y2="'+(yS)+'" stroke="'+css("--ink")+'" stroke-dasharray="4 4"/><text x="'+(W-2)+'" y="'+(yS+14)+'" text-anchor="end" fill="'+css("--ink")+'" font-size="12">step = '+fmt(r.step,1)+' ms'+(w===0?' · nối tiếp':' · chồng lấp')+'</text>';
+  $("#pipe-svg").innerHTML=s;
+}
+["#pp-c","#pp-w","#pp-b"].forEach(function(id){$(id).addEventListener("input",pipe)});
+$$("[data-pp]").forEach(function(b){b.addEventListener("click",function(){pp[b.dataset.pp]=b.dataset.v;$$('[data-pp="'+b.dataset.pp+'"]').forEach(function(x){x.setAttribute("aria-pressed",String(x===b))});pipe()})});
+redraws["s1-pipe"]=pipe;
+
+/* ---------- sync timeline ---------- */
+var syncOn=false;
+function sync(){
+  var W=640, ink=css("--ink2"), c1=css("--s1"), c2=css("--s2"), bad=css("--bad"), ok=css("--ok"), line=css("--line");
+  var s='<text x="0" y="40" fill="'+ink+'" font-size="12">CPU</text><text x="0" y="110" fill="'+ink+'" font-size="12">GPU</text>';
+  s+='<line x1="60" x2="630" y1="62" y2="62" stroke="'+line+'"/><line x1="60" x2="630" y1="132" y2="132" stroke="'+line+'"/>';
+  var cx=70, gx=90;
+  for(var i=0;i<6;i++){ s+='<rect x="'+cx+'" y="26" width="16" height="26" rx="3" fill="'+c2+'"/>'; var gw=70; s+='<rect x="'+Math.max(gx,cx+12)+'" y="96" width="'+gw+'" height="26" rx="3" fill="'+c1+'"/>'; gx=Math.max(gx,cx+12)+gw+4; cx+=22; }
+  var stopCPU=cx+4, stopGPU=gx;
+  s+='<line x1="66" x2="66" y1="16" y2="150" stroke="'+ink+'" stroke-width="2"/><text x="66" y="12" text-anchor="middle" fill="'+ink+'" font-size="11">t0</text>';
+  var stop=syncOn?stopGPU:stopCPU, col=syncOn?ok:bad;
+  if(syncOn){s+='<rect x="'+stopCPU+'" y="26" width="'+(stopGPU-stopCPU)+'" height="26" rx="3" fill="'+line+'" opacity=".8"/><text x="'+(stopCPU+8)+'" y="44" fill="'+ink+'" font-size="11">CPU chờ synchronize()</text>'}
+  s+='<line x1="'+stop+'" x2="'+stop+'" y1="16" y2="150" stroke="'+col+'" stroke-width="2.5"/><text x="'+stop+'" y="12" text-anchor="middle" fill="'+col+'" font-size="11">t1</text>';
+  s+='<rect x="66" y="166" width="'+(stop-66)+'" height="10" rx="3" fill="'+col+'"/><text x="66" y="198" fill="'+col+'" font-size="13">'+(syncOn?"đo được thời gian GPU thật":"đo được thời gian CPU xếp hàng: nhanh đến khó tin")+'</text>';
+  $("#sync-svg").innerHTML=s;
+  $("#sync-no").setAttribute("aria-pressed",String(!syncOn));$("#sync-yes").setAttribute("aria-pressed",String(syncOn));
+}
+$("#sync-no").onclick=function(){syncOn=false;sync()};$("#sync-yes").onclick=function(){syncOn=true;sync()};
+redraws["s1-sync"]=sync;
+
+/* ---------- flips ---------- */
+$$(".flip").forEach(function(f){function t(){f.classList.toggle("on")}f.addEventListener("click",t);f.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){t();e.preventDefault()}})});
+
+/* ---------- predict grid ---------- */
+var pg=$("#pgrid");
+$$("input",pg).forEach(function(i){var v=store("lab17-p-"+i.dataset.k);if(v)i.value=v;i.addEventListener("input",function(){store("lab17-p-"+i.dataset.k,i.value)})});
+$("#pg-reveal").onclick=function(){pg.classList.toggle("reveal");this.textContent=pg.classList.contains("reveal")?"Ẩn kết quả mẫu":"Xem một kết quả mẫu"};
+$("#pg-clear").onclick=function(){$$("input",pg).forEach(function(i){i.value="";store("lab17-p-"+i.dataset.k,"")});pg.classList.remove("reveal");$("#pg-reveal").textContent="Xem một kết quả mẫu"};
+
+/* ---------- GIL ---------- */
+var gilMode="w1", gilText={
+ w1:["W1 · Python thuần","Mỗi thời điểm chỉ một thread chạy, các thread chỉ thay phiên nhau. Tổng thời gian gần như bằng chạy tuần tự, nên speed-up ≈ 1×."],
+ w2:["W2 · sha256 trong C","Phần lớn thời gian nằm trong code C đã nhả GIL, nên nhiều thread chạy thật sự song song. Chỉ đoạn ngắn đầu và cuối mỗi task là cần khóa."],
+ w3:["W3 · chờ mạng","Thread chủ yếu ngủ chờ server trả lời và nhả khóa trong lúc chờ. Nhiều lời gọi chồng lên nhau, nên speed-up gần bằng số thread."]};
+function gil(){
+  var W=640, ink=css("--ink2"), c=css("--s2"), line=css("--line"), warn=css("--warn");
+  var s="", T=560, x0=70;
+  for(var k=0;k<4;k++){var y=20+k*44;s+='<text x="0" y="'+(y+18)+'" fill="'+ink+'" font-size="12">thread '+(k+1)+'</text><rect x="'+x0+'" y="'+y+'" width="'+T+'" height="26" rx="4" fill="'+line+'" opacity=".35"/>';
+    if(gilMode==="w1"){for(var j=0;j<10;j++){if(j%4===k)s+='<rect x="'+(x0+j*T/10)+'" y="'+y+'" width="'+(T/10-3)+'" height="26" rx="4" fill="'+c+'"/>'}}
+    else if(gilMode==="w2"){s+='<rect x="'+(x0+k*6)+'" y="'+y+'" width="8" height="26" rx="2" fill="'+warn+'"/><rect x="'+(x0+k*6+10)+'" y="'+y+'" width="'+(T*0.34)+'" height="26" rx="4" fill="'+c+'" opacity=".85"/><rect x="'+(x0+k*6+12+T*0.34)+'" y="'+y+'" width="8" height="26" rx="2" fill="'+warn+'"/>'}
+    else{for(var j=0;j<3;j++){var st=x0+k*10+j*T*0.16;s+='<rect x="'+st+'" y="'+y+'" width="5" height="26" rx="2" fill="'+warn+'"/><rect x="'+(st+6)+'" y="'+(y+9)+'" width="'+(T*0.14)+'" height="8" rx="3" fill="'+c+'" opacity=".45"/>'}}
+  }
+  var end=gilMode==="w1"?x0+T:(gilMode==="w2"?x0+T*0.4:x0+T*0.52);
+  s+='<line x1="'+end+'" x2="'+end+'" y1="14" y2="196" stroke="'+css("--ink")+'" stroke-dasharray="4 4"/><text x="'+Math.min(end+6,W-110)+'" y="212" fill="'+css("--ink")+'" font-size="12">xong</text>';
+  s+='<rect x="'+x0+'" y="214" width="10" height="10" fill="'+c+'"/><text x="'+(x0+16)+'" y="223" fill="'+ink+'" font-size="11">chạy</text><rect x="'+(x0+70)+'" y="214" width="10" height="10" fill="'+warn+'"/><text x="'+(x0+86)+'" y="223" fill="'+ink+'" font-size="11">cần GIL</text>';
+  $("#gil-svg").innerHTML=s; $("#gil-detail").innerHTML="<h3>"+gilText[gilMode][0]+"</h3><p style='margin-top:.3em'>"+gilText[gilMode][1]+"</p>";
+  $$("[data-gil]").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.gil===gilMode))});
+}
+$$("[data-gil]").forEach(function(b){b.onclick=function(){gilMode=b.dataset.gil;gil()}}); redraws["s2-gil"]=gil;
+
+/* ---------- spawn ---------- */
+var spawnLines=['import multiprocessing as mp','from concurrent.futures import ProcessPoolExecutor','','mp.set_start_method("spawn", force=True)','','def square(x):','    return x * x','','print("starting a pool")','with ProcessPoolExecutor(2) as pool:','    print(list(pool.map(square, range(8))))'];
+var spMode="parent";
+function esc(t){return t.replace(/&/g,"&amp;").replace(/</g,"&lt;")}
+function spawn(){
+  var html=spawnLines.map(function(l,i){var cls="";if(spMode==="parent"){cls=l?"hl":""}else{if(i<=6&&l)cls="hl";if(i>=8&&l)cls="er"}return '<span class="'+cls+'">'+String(i+1).padStart(2," ")+"  "+esc(l||" ")+"</span>"}).join("\n");
+  $("#spawn-code").innerHTML=html;
+  $("#spawn-detail").innerHTML=spMode==="parent"?"<h3>Process cha</h3><p style='margin-top:.3em'>Chạy từ trên xuống, đến dòng 10 thì tạo 2 process con.</p>":"<h3>Process con</h3><p style='margin-top:.3em'>Import lại file. Dòng 1–7 không sao, vì <code>square</code> cần được định nghĩa. Nhưng dòng 9–11 cũng chạy lại: process con lại tạo pool của riêng nó, và Python dừng nó với lỗi <i>bootstrapping</i> → <code>BrokenProcessPool</code>.</p>";
+  $$("[data-sp]").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.sp===spMode))});
+}
+$$("[data-sp]").forEach(function(b){b.onclick=function(){spMode=b.dataset.sp;spawn()}}); spawn();
+
+/* ---------- Amdahl ---------- */
+var amPts=null;
+function amdahl(){
+  var s=+$("#am-s").value; $("#am-s-o").textContent=s.toFixed(2);
+  var W=640,H=260,pl=44,pr=20,pt=14,pb=34, N=16, ymax=16;
+  var x=function(n){return pl+(n-1)/(N-1)*(W-pl-pr)}, y=function(v){return H-pb-v/ymax*(H-pt-pb)};
+  var ink=css("--ink2"),line=css("--line"),c=css("--s2"),bad=css("--bad");
+  var g="";
+  [1,4,8,12,16].forEach(function(n){g+='<line x1="'+x(n)+'" x2="'+x(n)+'" y1="'+pt+'" y2="'+(H-pb)+'" stroke="'+line+'"/><text x="'+x(n)+'" y="'+(H-pb+16)+'" text-anchor="middle" fill="'+ink+'" font-size="11">'+n+'</text>'});
+  [0,4,8,12,16].forEach(function(v){g+='<text x="'+(pl-6)+'" y="'+(y(v)+4)+'" text-anchor="end" fill="'+ink+'" font-size="11">'+v+'</text>'});
+  g+='<text x="'+(W/2)+'" y="'+(H-4)+'" text-anchor="middle" fill="'+ink+'" font-size="11">số worker n</text>';
+  g+='<line x1="'+x(1)+'" y1="'+y(1)+'" x2="'+x(16)+'" y2="'+y(16)+'" stroke="'+ink+'" stroke-dasharray="4 5"/>';
+  var d="";for(var n=1;n<=N;n+=0.25){var S=1/(s+(1-s)/n);d+=(n===1?"M":"L")+x(n).toFixed(1)+" "+y(S).toFixed(1)}
+  g+='<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="3"/>';
+  var lim=s>0?1/s:Infinity; if(isFinite(lim)&&lim<ymax){g+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y(lim)+'" y2="'+y(lim)+'" stroke="'+bad+'" stroke-dasharray="2 4"/><text x="'+(W-pr)+'" y="'+(y(lim)-5)+'" text-anchor="end" fill="'+bad+'" font-size="11">trần 1/s = '+lim.toFixed(1)+'×</text>'}
+  if(amPts)amPts.forEach(function(p){g+='<circle cx="'+x(p[0])+'" cy="'+y(p[1])+'" r="5.5" fill="'+css("--board")+'" stroke="'+css("--ink")+'" stroke-width="2"/>'});
+  $("#am-svg").innerHTML=g;
+}
+$("#am-s").addEventListener("input",amdahl);
+$("#am-fit").onclick=function(){
+  var pts=[[2,+$("#am-2").value],[4,+$("#am-4").value],[8,+$("#am-8").value]].filter(function(p){return p[1]>0});
+  if(!pts.length){$("#am-out").textContent="Nhập ít nhất một giá trị S(n).";return}
+  var best=0,err=1e9;for(var s=0;s<=0.95;s+=0.001){var e=0;pts.forEach(function(p){var S=1/(s+(1-s)/p[0]);e+=Math.pow(S-p[1],2)});if(e<err){err=e;best=s}}
+  amPts=pts;$("#am-s").value=best.toFixed(2);amdahl();
+  $("#am-out").innerHTML="s ≈ <b>"+best.toFixed(3)+"</b> · trần ≈ "+(best>0?(1/best).toFixed(1)+"×":"∞")+" · RMS lệch "+Math.sqrt(err/pts.length).toFixed(2)+"<br><span class='note'>Ghi giá trị này vào FINDINGS.md, kèm câu: phần nối tiếp đó là gì?</span>";
+};
+redraws["s2-amdahl"]=amdahl;
+
+/* ---------- shard ---------- */
+var sh={key:"depot",hash:"salted"};
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function fnv(str,salt){var h=0x811c9dc5^salt;for(var i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+var DEP=["HCM","HCM","HCM","HCM","HCM","HCM","HCM","HCM","HCM","HN","HN","HN","HN","HN","DN","CT","HP","NT","QN","VT"];
+var PARCELS=(function(){var r=rng(7),a=[];for(var i=0;i<6000;i++){a.push(DEP[Math.floor(r()*DEP.length)]+"-"+String(1+Math.floor(r()*80)).padStart(4,"0")+"-"+String(i).padStart(7,"0"))}return a})();
+function shard(){
+  var N=4, salts=[0x1234,0x9e37,0x51ed,0xc0de], counts=[0,0,0,0], seen={};
+  PARCELS.forEach(function(p){var key=sh.key==="depot"?p.split("-")[0]:p;
+    for(var r=0;r<N;r++){var salt=sh.hash==="salted"?salts[r]:0; if(fnv(key,salt)%N===r){counts[r]++;seen[p]=(seen[p]||0)+1}}});
+  var once=0,dup=0;Object.keys(seen).forEach(function(k){if(seen[k]===1)once++;else dup++});var miss=PARCELS.length-Object.keys(seen).length;
+  var imb=Math.max.apply(null,counts)/(PARCELS.length/N);
+  $("#sh-once").textContent=once.toLocaleString("en-US");$("#sh-dup").textContent=dup.toLocaleString("en-US");$("#sh-miss").textContent=miss.toLocaleString("en-US");$("#sh-imb").textContent=imb.toFixed(2)+"×";
+  $("#sh-k2").className="kpi "+(dup?"badk":"good");$("#sh-k3").className="kpi "+(miss?"badk":"good");$("#sh-k4").className="kpi "+(imb>1.25?"badk":"good");$("#sh-k1").className="kpi "+(once===PARCELS.length?"good":"");
+  var W=640,H=220,pl=70,pr=70, mx=Math.max(3000,Math.max.apply(null,counts));
+  var ink=css("--ink2"),c=css("--s2"),line=css("--line"),g="";
+  var fair=PARCELS.length/N, xf=pl+fair/mx*(W-pl-pr);
+  counts.forEach(function(v,i){var y=18+i*46;g+='<text x="0" y="'+(y+20)+'" fill="'+ink+'" font-size="12">worker '+i+'</text><rect x="'+pl+'" y="'+y+'" width="'+(W-pl-pr)+'" height="30" rx="5" fill="'+line+'" opacity=".4"/><rect x="'+pl+'" y="'+y+'" width="'+Math.max(2,v/mx*(W-pl-pr))+'" height="30" rx="5" fill="'+c+'"/><text x="'+(pl+v/mx*(W-pl-pr)+6)+'" y="'+(y+20)+'" fill="'+css("--ink")+'" font-size="12">'+v.toLocaleString("en-US")+'</text>'});
+  g+='<line x1="'+xf+'" x2="'+xf+'" y1="10" y2="200" stroke="'+css("--ok")+'" stroke-dasharray="4 4"/><text x="'+xf+'" y="214" text-anchor="middle" fill="'+css("--ok")+'" font-size="11">chia đều = 1,500</text>';
+  $("#sh-svg").innerHTML=g;
+}
+$$("[data-sh]").forEach(function(b){b.addEventListener("click",function(){sh[b.dataset.sh]=b.dataset.v;$$('[data-sh="'+b.dataset.sh+'"]').forEach(function(x){x.setAttribute("aria-pressed",String(x===b))});shard()})});
+redraws["s2-shard"]=shard;
+
+/* ---------- autoscaler toy ---------- */
+var auSeed=1, auCount=true;
+function trace(seed,secs){var r=rng(seed*977),peak=40+Math.floor(r()*30),bAt=25+Math.floor(r()*15),bLen=8+Math.floor(r()*8),out=[];
+  for(var t=0;t<secs;t++){var base=t<bAt?4+peak*0.45*t/bAt:t<bAt+bLen?peak:t<secs-20?peak*0.55:3;var v=Math.max(0,Math.round(base+(r()-0.5)*2*Math.sqrt(base)));out.push(v)}return out}
+function simulate(policy,seed,cold){
+  var cap=8,secs=90,arr=trace(seed,secs),q=[],ready=1,starting=[],mem={},waits=[],ws=0,tl=[];
+  for(var t=0;t<secs+300;t++){
+    if(t>=secs&&!q.length)break;
+    var still=[];starting.forEach(function(s){if(s<=t)ready++;else still.push(s)});starting=still;
+    if(t<secs)q.push([t,arr[t]]);
+    var budget=ready*cap,served=0;
+    while(q.length&&budget>=1){var take=Math.min(q[0][1],Math.floor(budget));for(var k=0;k<take;k++)waits.push(t-q[0][0]);q[0][1]-=take;budget-=take;served+=take;if(q[0][1]===0)q.shift()}
+    var waiting=q.reduce(function(a,b){return a+b[1]},0), cpu=(ready?served/(ready*cap):0)*0.15;
+    if(t%5===0){var want=Math.max(1,Math.min(16,Math.round(policy({t:t,waiting:waiting,running:served,ready:ready,starting:starting.length,cpu:cpu,cold:cold,cap:cap},mem))));
+      var curN=ready+starting.length;if(want>curN){for(var i=0;i<want-curN;i++)starting.push(t+cold)}else if(want<curN){var drop=curN-want,kk=Math.min(drop,starting.length);starting=starting.slice(0,starting.length-kk);drop-=kk;ready=Math.max(1,ready-drop)}}
+    ws+=ready+starting.length; if(t<secs+60)tl.push([t,waiting,ready,starting.length]);
+  }
+  waits.sort(function(a,b){return a-b});var p95=waits.length?waits[Math.floor(0.95*(waits.length-1))]:0;
+  var late=waits.reduce(function(a,w){return a+Math.max(0,w-2)},0);
+  return {tl:tl,p95:p95,ws:ws,cost:ws+0.2*late};
+}
+function polCPU(o,m){var cur=o.ready+o.starting,ratio=o.cpu/0.6,d=Math.abs(ratio-1)<=0.1?cur:Math.ceil(cur*ratio);m.h=(m.h||[]).concat([[o.t,d]]).filter(function(x){return o.t-x[0]<=30});if(d<cur)d=Math.max.apply(null,m.h.map(function(x){return x[1]}));return d}
+function auto(){
+  var cold=+$("#au-cold").value,tgt=+$("#au-t").value,win=+$("#au-win").value;
+  $("#au-cold-o").textContent=cold;$("#au-t-o").textContent=tgt;$("#au-win-o").textContent=win;
+  function polQ(o,m){var have=auCount?o.ready+o.starting:o.ready;var need=Math.max(1,Math.ceil((o.waiting)/tgt)+(o.running>0?Math.ceil(o.running/o.cap):0));
+    if(!auCount)need=Math.max(need,o.ready+Math.ceil(o.waiting/tgt));
+    m.h=(m.h||[]).concat([[o.t,need]]).filter(function(x){return o.t-x[0]<=win});if(need<have&&win>0)need=Math.max.apply(null,m.h.map(function(x){return x[1]}));
+    return auCount?need:o.ready+o.starting+Math.max(0,need-o.ready)}
+  var A=simulate(polCPU,auSeed,cold),B=simulate(polQ,auSeed,cold);
+  $("#au-ca").textContent=fmt(A.cost,0);$("#au-cb").textContent=fmt(B.cost,0);$("#au-pb").textContent=B.p95+" s";$("#au-wb").textContent=fmt(B.ws,0);
+  var W=640,H=250,pl=46,pr=46,pt=16,pb=30,n=Math.max(A.tl.length,B.tl.length);
+  var qmax=Math.max(10,Math.max.apply(null,A.tl.map(function(r){return r[1]})),Math.max.apply(null,B.tl.map(function(r){return r[1]})))*1.05;
+  var rmax=Math.max(4,Math.max.apply(null,B.tl.map(function(r){return r[2]+r[3]})))+1;
+  var x=function(i){return pl+i/(n-1)*(W-pl-pr)},yq=function(v){return H-pb-v/qmax*(H-pt-pb)},yr=function(v){return H-pb-v/rmax*(H-pt-pb)};
+  var ink=css("--ink2"),line=css("--line"),cA=css("--bad"),cB=css("--s2"),g="";
+  for(var i=0;i<=4;i++){var v=qmax/1.05*i/4;g+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+yq(v)+'" y2="'+yq(v)+'" stroke="'+line+'"/><text x="'+(pl-6)+'" y="'+(yq(v)+4)+'" text-anchor="end" fill="'+ink+'" font-size="10">'+Math.round(v)+'</text>'}
+  for(var r=0;r<=rmax;r+=Math.max(1,Math.ceil(rmax/4)))g+='<text x="'+(W-pr+6)+'" y="'+(yr(r)+4)+'" fill="'+ink+'" font-size="10">'+r+'</text>';
+  [0,30,60,90,120].forEach(function(t){if(t<n)g+='<text x="'+x(t)+'" y="'+(H-pb+15)+'" text-anchor="middle" fill="'+ink+'" font-size="10">'+t+'s</text>'});
+  g+='<text x="'+pl+'" y="10" fill="'+ink+'" font-size="10">việc đang chờ</text><text x="'+(W-pr)+'" y="10" text-anchor="end" fill="'+ink+'" font-size="10">worker B (đậm = ready)</text>';
+  B.tl.forEach(function(r,i){var bw=(W-pl-pr)/n;g+='<rect x="'+(x(i)-bw/2)+'" y="'+yr(r[2]+r[3])+'" width="'+bw+'" height="'+(yr(r[2])-yr(r[2]+r[3]))+'" fill="'+cB+'" opacity=".14"/><rect x="'+(x(i)-bw/2)+'" y="'+yr(r[2])+'" width="'+bw+'" height="'+(H-pb-yr(r[2]))+'" fill="'+cB+'" opacity=".22"/>'});
+  var path=function(tl){return tl.map(function(r,i){return(i?"L":"M")+x(i).toFixed(1)+" "+yq(r[1]).toFixed(1)}).join(" ")};
+  g+='<path d="'+path(A.tl)+'" fill="none" stroke="'+cA+'" stroke-width="2.4"/><path d="'+path(B.tl)+'" fill="none" stroke="'+cB+'" stroke-width="2.6"/>';
+  g+='<g transform="translate('+(W-pr-176)+','+(H-pb-52)+')"><rect width="168" height="40" rx="6" fill="'+css("--board")+'" stroke="'+line+'"/><line x1="8" x2="28" y1="14" y2="14" stroke="'+cA+'" stroke-width="2.4"/><text x="34" y="18" fill="'+css("--ink")+'" font-size="10">A · theo CPU</text><line x1="8" x2="28" y1="30" y2="30" stroke="'+cB+'" stroke-width="2.6"/><text x="34" y="34" fill="'+css("--ink")+'" font-size="10">B · theo việc chờ</text></g>';
+  $("#au-svg").innerHTML=g;
+  $("#au-count").setAttribute("aria-pressed",String(auCount));
+}
+["#au-cold","#au-t","#au-win"].forEach(function(id){$(id).addEventListener("input",auto)});
+$("#au-count").onclick=function(){auCount=!auCount;auto()};
+$$("[data-seed]").forEach(function(b){b.onclick=function(){auSeed=+b.dataset.seed;$$("[data-seed]").forEach(function(x){x.setAttribute("aria-pressed",String(x===b))});auto()}});
+redraws["s2-auto"]=auto;
+
+/* ---------- 8 questions ---------- */
+var Q=[
+ ["1 · Tải","λ peak, SLO, giờ cao điểm","\"Nhiều người dùng, cần nhanh.\"","\"300 cửa hàng, 80% gửi hóa đơn từ 17:00 đến 18:00, khoảng 12 hóa đơn mỗi cửa hàng → λ ≈ 1 req/s, đỉnh 5 phút ≈ 4 req/s. SLO p95 3 s, vì người dùng chờ ngay trên màn hình.\""],
+ ["2 · Nút thắt","GPU, CPU hay IO, dẫn số từ ①②","\"GPU là nút thắt.\"","\"Tiền xử lý PDF→ảnh là Python thuần. Ở ② W1 cho s ≈ 0.12, nên 8 process chỉ được khoảng 4×. Model ở ① chạy 2,500 img/s, tức GPU chỉ bận 8%: nút thắt là CPU.\""],
+ ["3 · Sizing","⌈λ/(Xρ)⌉, L = λW, λ·T_cold","\"Dùng 4 GPU cho chắc.\"","\"X = 25 req/s, ρ = 0.7 → 1 replica ở peak. L = 4 × 0.4 = 1.6 request đang xử lý. T_cold 20 s → 80 request dồn lại nếu scale từ 0, nên đặt min = 1.\""],
+ ["4 · Kiến trúc","tầng, queue, tín hiệu scale","Một hộp \"backend\" nối với một hộp \"AI\".","Upload → queue → CPU worker (KEDA theo queue) → GPU InferenceService (concurrency) → store. Lý do không dùng HPA CPU cho tầng GPU được ghi rõ."],
+ ["5 · GPU","loại, số lượng, chia sẻ, quota","\"Dùng H100.\"","\"T4 là đủ, vì GPU bận dưới 10%. Dùng time-slicing để chung card với job batch ban đêm. Kueue đặt quota 1 GPU cho serving và cho batch mượn ngoài giờ.\""],
+ ["6 · Manifest","2–4 YAML, GPU số nguyên, readiness","Copy một ví dụ, không có readiness probe.","InferenceService có <code>nvidia.com/gpu: 1</code> và readiness trỏ tới <code>/ready</code> (chỉ đạt sau khi load model), cùng một ScaledObject theo độ dài queue."],
+ ["7 · Hỏng hóc","3 tình huống riêng của ứng dụng","\"Server có thể down.\"","\"Ảnh mờ khiến OCR trả về rỗng: phát hiện bằng tỉ lệ trường rỗng > 5%, xử lý bằng cách chuyển sang người duyệt. Queue tràn lúc 17:00 trong khi replica đang cold start: báo động khi tuổi việc cũ nhất > 30 s.\""],
+ ["8 · Chi phí","GPU-giờ, $/1k, phương án rẻ hơn","\"Chi phí hợp lý.\"","\"Chạy 24 GPU-giờ/ngày × $0.35 thì $/1k request là … Phương án rẻ hơn: scale-to-zero ngoài 16:00–19:00, đổi lại người gửi đầu tiên phải chờ 20 s.\""]];
+var q8=$("#q8");Q.forEach(function(q,i){var b=document.createElement("button");b.type="button";b.className="btn";b.textContent=q[0];b.onclick=function(){showQ(i)};q8.appendChild(b)});
+function showQ(i){$$("button",q8).forEach(function(b,k){b.setAttribute("aria-pressed",String(k===i))});var q=Q[i];$("#q8-detail").innerHTML="<h3>"+q[0]+" <span class='note'>· "+q[1]+"</span></h3><p style='margin-top:.5em'><span class='wrong'>Yếu</span> "+q[2]+"</p><p style='margin-top:.4em'><span class='right'>Mạnh</span> "+q[3]+"</p><p class='note' style='margin-top:.5em'>Ví dụ minh họa với số giả định, không phải đáp án.</p>"}
+showQ(0);
+
+/* ---------- sizing ---------- */
+function num(id){var v=parseFloat(String($(id).value).replace(",","."));return isFinite(v)?v:0}
+function size(){
+  var l=num("#z-l"),sh2=num("#z-sh")||1,X=num("#z-x"),r=num("#z-r"),w=num("#z-w"),c=num("#z-c"),g=num("#z-g"),p=num("#z-p"),hp=num("#z-hp"),mn=Math.max(0,Math.round(num("#z-min")));
+  var lt=l*sh2, rep=(X>0&&r>0)?Math.ceil(lt/(X*r)):NaN, L=lt*w, hold=lt*c;
+  var gh=g*(rep*hp+mn*(24-hp)), day=gh*p, perk=(lt>0)?(rep*g*p)/(lt*3600)*1000:NaN;
+  $("#z-o-rep").textContent=isFinite(rep)?rep:"–";$("#z-o-L").textContent=fmt(L,1);$("#z-o-h").textContent=fmt(hold,0);
+  $("#z-o-gh").textContent=fmt(gh,1);$("#z-o-d").textContent="$"+fmt(day,2);$("#z-o-k").textContent=isFinite(perk)?"$"+perk.toFixed(4):"–";
+  $("#z-yaml").textContent=["  - name: my-tier","    kind: InferenceService","    bound: gpu","    load_share: "+sh2,"    per_replica_rps: "+X,"    target_util: "+r,"    replicas_peak: "+(isFinite(rep)?rep:0),"    replicas_min: "+mn,"    latency_s: "+w,"    in_flight: "+(+L.toFixed(2)),"    cold_start_s: "+c,"    scale_signal: queue_depth","    gpu: {type: T4, per_replica: "+Math.round(g)+", sharing: dedicated}"].join("\n");
+}
+$$("#s3-size input").forEach(function(i){i.addEventListener("input",size)}); size();
+$("#z-copy").onclick=function(){var t=$("#z-yaml").textContent;function done(m){$("#z-copied").textContent=m}
+  try{navigator.clipboard.writeText(t).then(function(){done("Đã copy")},function(){sel()})}catch(e){sel()}
+  function sel(){var rg=document.createRange();rg.selectNodeContents($("#z-yaml"));var s=getSelection();s.removeAllRanges();s.addRange(rg);done("Đã chọn sẵn, nhấn Ctrl/⌘+C")}};
+
+/* ---------- checklist ---------- */
+function chk(){var b=$$("#chk input"),n=b.filter(function(x){return x.checked}).length;$("#chk-n").textContent=n+" / "+b.length+" mục đã xong"+(n===b.length?" · sẵn sàng push":"")}
+$$("#chk input").forEach(function(c){c.checked=store("lab17-"+c.id)==="1";c.addEventListener("change",function(){store("lab17-"+c.id,c.checked?"1":"0");chk()})}); chk();
+
+/* ---------- boot ---------- */
+var saved=store("lab17-theme"); applyTheme(saved||null);
+var start=byId(location.hash.slice(1)); go(start>=0?start:0,true);
+redrawAll();
+})();
+</script>
+</body>
+</html>

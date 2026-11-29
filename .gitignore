@@ -1,0 +1,5 @@
+data/
+results/**/*.pt
+results/s1/trace_*.json
+__pycache__/
+.venv/

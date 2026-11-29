@@ -1,0 +1,11 @@
+{
+  "note": "cost of the instructor reference queue policy on the PUBLIC seeds (sim.py cost). Hidden seeds are graded the same way.",
+  "costs": {
+    "11/10": 886.6,
+    "11/40": 9108.2,
+    "12/10": 1223.6,
+    "12/40": 9578.2,
+    "13/10": 776.8,
+    "13/40": 6558.6
+  }
+}

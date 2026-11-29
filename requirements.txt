@@ -1,0 +1,3 @@
+# Laptop (section 2 + 3): only these. Section 1 runs on Colab/Kaggle where torch is preinstalled.
+numpy>=1.26
+PyYAML>=6.0
