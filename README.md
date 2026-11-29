@@ -70,18 +70,6 @@ python run.py grade            # ước tính điểm phần script
 
 Gợi ý trong `docs/` mở ra theo từng lớp. Mở gợi ý đầu tiên trước, chỉ mở gợi ý tiếp theo khi thật sự kẹt.
 
-## Vì sao bài này khó làm hộ, kể cả với AI
-
-Bạn có thể dùng AI để hỏi và để đọc lỗi. Nhưng điểm của bài nằm ở những thứ chỉ bạn mới có:
-
-- **Số đo trên máy của bạn.** Kết quả mang dấu vân tay thiết bị và raw timing từng vòng. Grader kiểm tính nhất quán, ví dụ throughput phải khớp với latency × batch.
-- **Dự đoán trước khi đo.** File dự đoán phải lưu trước khi chạy matrix, và grader xem thời điểm lưu.
-- **Lỗi cài sẵn chỉ lộ ra khi chạy.** Đọc code thì trông đúng, chạy trên một số OS mới thấy sai.
-- **Seed ẩn.** Policy autoscale của bạn được chấm lại trên traffic bạn chưa từng thấy.
-- **Thiết kế của chính bạn.** TA hỏi vấn đáp 2 phút về **một con số bất kỳ** trong bài nộp.
-
-Xem [RULES.md](RULES.md) và [RUBRIC.md](RUBRIC.md).
-
 ## Cấu trúc
 
 ```
