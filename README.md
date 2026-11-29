@@ -34,6 +34,16 @@ flowchart LR
 
 Mở **[guide/index.html](guide/index.html)** trong trình duyệt để xem bản hướng dẫn trực quan: sơ đồ tương tác, mô phỏng và gợi ý theo từng mức.
 
+[![Hướng dẫn trực quan LAB 17: ba phần và số liệu chuyền giữa chúng](guide/img/cover.png)](guide/index.html)
+
+| ① Thời gian một step đi đâu | ② Autoscaler: theo CPU hay theo việc chờ |
+|---|---|
+| ![Mô hình đồ chơi: CPU chuẩn bị, PCIe, GPU tính](guide/img/s1-bottleneck.png) | ![Hàng đợi và số worker của hai policy](guide/img/s2-autoscaler.png) |
+| **② Chia dữ liệu: hai lỗi** (giao diện tối) | **③ Máy tính sizing, copy ra YAML** |
+| ![Mô phỏng chia 6,000 kiện cho 4 process](guide/img/s2-shard-dark.png) | ![Máy tính replicas, L = λW, chi phí](guide/img/s3-sizing.png) |
+
+Hướng dẫn chạy offline, không cần cài gì. Phím ← → để lật trang, chọn **Mức 1 / 2 / 3** ở cột trái để mở thêm gợi ý, ☾ để đổi giao diện tối. Trên điện thoại, các trang xếp thành cột dọc.
+
 ## Bắt đầu
 
 ```bash
