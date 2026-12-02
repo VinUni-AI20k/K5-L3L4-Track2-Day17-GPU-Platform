@@ -1,0 +1,48 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: vision-gpu-queue-scaler
+  namespace: prod-sorting
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: vision-gpu-infer
+  pollingInterval: 5
+  cooldownPeriod: 30
+  minReplicaCount: 1
+  maxReplicaCount: 3
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Pods
+              value: 2
+              periodSeconds: 10
+        scaleDown:
+          stabilizationWindowSeconds: 30
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 30
+  triggers:
+    - type: redis-streams
+      metadata:
+        address: redis-streams.prod-sorting.svc.cluster.local:6379
+        stream: parcel-ingest
+        consumerGroup: vision-infer-workers
+        pendingEntriesCount: "150"
+        activationPendingEntriesCount: "5"
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: vision-gpu-infer-pdb
+  namespace: prod-sorting
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: vision-gpu-infer
