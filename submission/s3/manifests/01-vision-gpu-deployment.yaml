@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vision-gpu-infer
+  namespace: prod-sorting
+  labels:
+    app: vision-gpu-infer
+    tier: gpu
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vision-gpu-infer
+  template:
+    metadata:
+      labels:
+        app: vision-gpu-infer
+        kueue.x-k8s.io/queue-name: prod-sorting-lq
+    spec:
+      nodeSelector:
+        accelerator: nvidia-tesla-t4
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: resnet18-fp16
+          image: ghcr.io/logix-vn/parcel-vision:resnet18-fp16-cu130
+          ports:
+            - name: grpc
+              containerPort: 8000
+            - name: http-health
+              containerPort: 8080
+          env:
+            - name: PRECISION
+              value: "fp16"
+            - name: MAX_BATCH_SIZE
+              value: "128"
+            - name: MAX_BATCH_WAIT_MS
+              value: "10"
+            - name: MEMORY_FORMAT
+              value: "channels_last"
+          resources:
+            requests:
+              cpu: "2"
+              memory: "6Gi"
+              nvidia.com/gpu: 1
+            limits:
+              cpu: "4"
+              memory: "12Gi"
+              nvidia.com/gpu: 1
+          # /readyz returns 200 only after FP16 weights load and CUDA warmup pass finishes (T_cold)
+          startupProbe:
+            httpGet:
+              path: /readyz
+              port: http-health
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http-health
+            periodSeconds: 3
+            timeoutSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http-health
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vision-gpu-infer
+  namespace: prod-sorting
+spec:
+  selector:
+    app: vision-gpu-infer
+  ports:
+    - name: grpc
+      port: 8000
+      targetPort: grpc
+    - name: http-health
+      port: 8080
+      targetPort: http-health
